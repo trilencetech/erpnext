@@ -62,6 +62,27 @@ frappe.query_reports["Payment Collection Report"] = {
 		// Blank rows — render nothing
 		if (data._row_type === "blank") return "";
 
+		// TDS Receivable column — purple, same as Customer Monthly Ledger
+		if (column.fieldname === "tds_receivable" && flt(data.tds_receivable) > 0)
+			return `<span style="color:#7c3aed;font-weight:${data._row_type === "invoice" || data._row_type === "tds" ? "600" : "700"};">
+				${default_formatter(value, row, column, data)}</span>`;
+
+		// TDS not linked to an invoice
+		if (data._row_type === "tds") {
+			if (column.fieldname === "particular" && data._invoice) {
+				var slug = frappe.router.slug(data._vtype || "Journal Entry");
+				return `<a href="/app/${slug}/${encodeURIComponent(data._invoice)}" target="_blank"
+					style="color:#7c3aed;font-weight:600;text-decoration:none;padding-left:16px;"
+					onmouseover="this.style.textDecoration='underline'"
+					onmouseout="this.style.textDecoration='none'">
+					🏛️ ${data._invoice}
+				</a>`;
+			}
+			if (column.fieldname === "status")
+				return `<span style="background:#f5f3ff;color:#5b21b6;border:1px solid #c4b5fd;
+					border-radius:10px;padding:2px 10px;font-size:11px;font-weight:600;">TDS</span>`;
+		}
+
 		// Customer header row — bold clickable customer name
 		if (data._row_type === "customer_header") {
 			if (column.fieldname === "particular")
@@ -245,6 +266,7 @@ function _pcr_build_pdf_html(rows, company, from_date, to_date) {
 		var opening_row    = sec.detail.find(function (r) { return r._row_type === "opening"; });
 		var invoice_rows   = sec.detail.filter(function (r) { return r._row_type === "invoice"; });
 		var cn_rows        = sec.detail.filter(function (r) { return r._row_type === "credit_note"; });
+		var tds_rows       = sec.detail.filter(function (r) { return r._row_type === "tds"; });
 		var total_row      = sec.detail.find(function (r) { return r._row_type === "customer_total"; }) || {};
 
 		var closing = flt(total_row.outstanding || 0, 2);
@@ -263,6 +285,7 @@ function _pcr_build_pdf_html(rows, company, from_date, to_date) {
 		var inv_tbody = invoice_rows.map(function (inv) {
 			var inv_amt  = flt(inv.invoice_amount, 2);
 			var paid_amt = flt(inv.paid_amount,    2);
+			var tds_amt  = flt(inv.tds_receivable, 2);
 			var out_amt  = flt(inv.outstanding,    2);
 			var out_col  = out_amt > 0 ? "#dc2626" : "#16a34a";
 			var out_icon = out_amt === 0 ? "✓ " : "";
@@ -271,6 +294,7 @@ function _pcr_build_pdf_html(rows, company, from_date, to_date) {
 				<td>${_pcr_date(inv.posting_date)}</td>
 				<td>${_pcr_inr(inv_amt)}</td>
 				<td style="color:#16a34a;">${_pcr_inr(paid_amt)}</td>
+				<td style="color:${tds_amt > 0 ? '#7c3aed' : '#9ca3af'};">${tds_amt > 0 ? _pcr_inr(tds_amt) : "—"}</td>
 				<td style="color:${out_col};font-weight:${out_amt > 0 ? '600' : 'normal'};">
 					${out_icon}${_pcr_inr(out_amt)}
 				</td>
@@ -316,14 +340,34 @@ function _pcr_build_pdf_html(rows, company, from_date, to_date) {
 			invoice_part = `<table><thead><tr>
 				<th style="text-align:left;">Invoice No</th>
 				<th style="text-align:left;">Date</th>
-				<th>Invoice Amount</th><th>Paid Amount</th><th>Outstanding</th><th>Status</th>
+				<th>Invoice Amount</th><th>Paid Amount</th><th style="color:#7c3aed;">TDS</th><th>Outstanding</th><th>Status</th>
 			</tr></thead><tbody>${inv_tbody}</tbody></table>`;
+		}
+
+		// TDS not linked to an invoice
+		var tds_section = "";
+		if (tds_rows.length) {
+			var tds_tbody = tds_rows.map(function (t) {
+				return `<tr class="tds-row">
+					<td>${t._invoice}</td>
+					<td>${_pcr_date(t.posting_date)}</td>
+					<td style="color:#7c3aed;font-weight:600;">(${_pcr_inr(flt(t.tds_receivable))})</td>
+				</tr>`;
+			}).join("");
+			tds_section = `
+			<div class="tds-hdr">🏛️ TDS Receivable (Deducted by Customer)</div>
+			<table><thead><tr>
+				<th style="text-align:left;">Voucher No</th>
+				<th style="text-align:left;">Date</th>
+				<th>TDS Amount</th>
+			</tr></thead><tbody>${tds_tbody}</tbody></table>`;
 		}
 
 		return `<div class="month-sec">
 			<div class="month-hdr">${cust_name}</div>
 			${opening_html}
 			${invoice_part}
+			${tds_section}
 			${cn_section}
 			${cust_summary}
 		</div>`;
@@ -341,10 +385,13 @@ function _pcr_build_pdf_html(rows, company, from_date, to_date) {
 	var grand_inv  = flt(grand_row.invoice_amount || 0, 2);
 	var grand_paid = flt(grand_row.paid_amount    || 0, 2);
 	var grand_cn   = flt(grand_row.credit_note    || 0, 2);
+	var grand_tds  = flt(grand_row.tds_receivable || 0, 2);
 
 	var grand_sum_rows = `<tr><td>Total Invoiced</td><td>${_pcr_inr(grand_inv)}</td></tr>`;
 	if (grand_paid > 0)
 		grand_sum_rows += `<tr><td style="color:#16a34a;">(-) Paid / Collected</td><td style="color:#16a34a;">(${_pcr_inr(grand_paid)})</td></tr>`;
+	if (grand_tds > 0)
+		grand_sum_rows += `<tr><td style="color:#7c3aed;">(-) 🏛️ TDS Receivable (deducted by customer)</td><td style="color:#7c3aed;">(${_pcr_inr(grand_tds)})</td></tr>`;
 	if (grand_cn > 0)
 		grand_sum_rows += `<tr><td style="color:#d97706;">(-) Credit Notes</td><td style="color:#d97706;">(${_pcr_inr(grand_cn)})</td></tr>`;
 	grand_sum_rows += `<tr class="tot-row"><td>Total Outstanding</td><td class="neg">${_pcr_inr(grand_out)}</td></tr>`;
@@ -446,6 +493,9 @@ function _pcr_css() {
 	tbody tr td:first-child { text-align:left; color:#1a56db; font-weight:600; }
 	tbody tr td:nth-child(2) { text-align:left; color:#4b5563; }
 	.cn-row td:first-child { color:#d97706; }
+	.tds-hdr   { background:#5b21b6; color:#fff; padding:5px 14px;
+	             font-weight:600; font-size:11.5px; margin-top:8px; border-radius:4px 4px 0 0; }
+	.tds-row td:first-child { color:#7c3aed; }
 	.tot-row td { background:#fef3c7; border-top:2px solid #f59e0b; font-weight:700; padding:9px 10px; }
 	.tot-row td:first-child { color:#92400e; }
 	.neg  { color:#dc2626; font-size:13px; }
