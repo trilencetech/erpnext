@@ -335,6 +335,7 @@ class DeliveryNote(SellingController):
         self.reset_default_field_value("set_warehouse", "items", "warehouse")
 
     def recalc_less_items(self):
+        prev_total = flt(self.total_less_amount)
         total = 0.0
         for row in self.less_items or []:
             row.less_amount = flt(row.less_weight) * flt(row.less_rate)
@@ -343,7 +344,8 @@ class DeliveryNote(SellingController):
         if total:
             self.apply_discount_on = "Net Total"
             self.discount_amount = total
-        else:
+        elif prev_total and flt(self.discount_amount) == prev_total:
+            # Less rows were removed; clear only the discount they had set, never a manual one
             self.discount_amount = 0.0
 
     def validate_with_previous_doc(self):
