@@ -41,6 +41,10 @@
   function onScroll() { nav.classList.toggle('stuck', scrollY > 8); }
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+  // A pinch-zoomed page slides under the sticky bar's edge: keep the bar at the top of what is visible.
+  var view = window.visualViewport;
+  function keepBar() { nav.style.top = view.scale > 1 && view.scale < 1.6 ? view.offsetTop + 'px' : ''; }
+  if (view) { view.addEventListener('scroll', keepBar); view.addEventListener('resize', keepBar); }
 
   /* ── The living logo: three paper ribbons turning round one centre, in 3D on a plain canvas ── */
   var cv = $('#ring');
@@ -61,9 +65,7 @@
       var d = Math.min(devicePixelRatio || 1, 1.75), b = cv.getBoundingClientRect();
       W = b.width; H = b.height; cv.width = W * d; cv.height = H * d;
       c.setTransform(d, 0, 0, d, 0, 0); X = W / 2; Y = H / 2; R = Math.min(W, H) * .268;
-      if (zoom) {   // inside pages: rising from the right edge, or from below on phones
-        if (W > 900) { X = W - H * .12; Y = H * .52; R = H * zoom; } else { Y = H * 1.3; R = Math.min(H * .74, W * .4); }
-      }
+      if (zoom) { X = W - H * .12; Y = H * .52; R = H * zoom; }   // inside pages, desktop only: rising from the right edge
     }
     function project(p, rx, ry) {
       var cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);

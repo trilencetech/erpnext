@@ -8,7 +8,7 @@
     <canvas id="ring" aria-hidden="true"></canvas>
     <div class="hero-copy">
       <h1><span>Every job<i>.</i></span><span>Every rupee<i>.</i></span><span>One screen<i>.</i></span></h1>
-      <p class="lead">Trilence Tech builds software around the way your business already works. Printers run their whole day on it, from the first enquiry to the final bill.</p>
+      <p class="lead">Trilence Tech builds software around the way your business already works. Run your whole day on it, from the first enquiry to the final payment, on any device.</p>
       <div class="btns">
         <a class="btn btn-primary" href="/contact?about=demo">Book a free demo</a>
         <a class="btn btn-line" href="/products">See the products</a>
@@ -16,10 +16,6 @@
     </div>
   </div>
 </section>
-
-<div class="strip"><ul class="wrap">
-  <li>24/7 tech support</li><li>AI-powered dashboards</li><li>Tally ready</li><li>GST billing</li><li>WhatsApp alerts</li><li>On the cloud, any device</li>
-</ul></div>
 
 <section class="sec" aria-labelledby="fam-h">
   <div class="wrap">
@@ -146,9 +142,30 @@
 <section class="sec" aria-labelledby="ind-h">
   <div class="wrap">
     <div class="head"><h2 id="ind-h">Not a printer? We build for you too.</h2><p class="lead">The same team sets up ERP and writes custom software for other industries.</p></div>
-    <div class="two">
-      <div class="card"><h3 class="step-h">Industries</h3><div class="trades"><a href="/solutions#trading">Trading</a><a href="/solutions#healthcare">Healthcare</a><a href="/solutions#retail">Retail and e-commerce</a><a href="/solutions#education">Education</a><a href="/solutions#more">More industries</a></div></div>
-      <div class="card"><h3 class="step-h">Services</h3><div class="trades"><a href="/services#erp">ERP implementation</a><a href="/services#development">Custom development</a><a href="/services#integration">Integration</a><a href="/services#support">24/7 support</a><a href="/services#process">How we work</a></div></div>
+    <div class="picks">
+      {%- for title, links, all in [
+        ("Industries", [
+          ("/solutions#trading", "Trading", '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>'),
+          ("/solutions#healthcare", "Healthcare", '<path d="M12 20s-8-5-8-11a4.500 4.500 0 0 1 8-2.800A4.500 4.500 0 0 1 20 9c0 6-8 11-8 11z"/><path d="M12 9.500v5M9.500 12h5"/>'),
+          ("/solutions#retail", 'Retail and <span style="white-space:nowrap">e-commerce</span>', '<path d="M3 4h2.500l2.200 11h10l2-8H6.300"/><circle cx="9" cy="19" r="1.500"/><circle cx="16.500" cy="19" r="1.500"/>'),
+          ("/solutions#education", "Education", '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.500V16c2 2.500 10 2.500 12 0v-4.500"/>')],
+          ("/solutions#more", "More industries")),
+        ("Services", [
+          ("/services#erp", "ERP implementation", '<rect x="3.500" y="3.500" width="7" height="7" rx="1.500"/><rect x="13.500" y="3.500" width="7" height="7" rx="1.500"/><rect x="3.500" y="13.500" width="7" height="7" rx="1.500"/><path d="M14 17l2 2 4.500-4.500"/>'),
+          ("/services#development", "Custom development", '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14"/>'),
+          ("/services#integration", "Integration", '<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1"/>'),
+          ("/services#support", "24/7 support", '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13.500" width="4" height="6" rx="1.500"/><rect x="17" y="13.500" width="4" height="6" rx="1.500"/>')],
+          ("/services#process", "How we work"))] %}
+      <div class="pick">
+        <h3>{{ title }}</h3>
+        <a class="pick-all" href="{{ all[0] }}">{{ all[1] }}<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h12M9 3l5 5-5 5"/></svg></a>
+        <ul>
+          {%- for href, name, icon in links %}
+          <li><a href="{{ href }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ icon }}</svg><span>{{ name }}</span></a></li>
+          {%- endfor %}
+        </ul>
+      </div>
+      {%- endfor %}
     </div>
   </div>
 </section>

@@ -9,7 +9,7 @@
   <p class="lead">From quotation, plates and paper to printing, binding, finishing, delivery and billing, we have a product built for your kind of printing unit.</p>
 </div>
 <canvas id="ring" data-zoom=".56" data-start="0" aria-hidden="true"></canvas></section>
-<div class="wrap" data-tabs style="padding-top:var(--gap)">
+<div class="wrap prods" data-tabs style="padding-top:var(--gap)">
 {%- set items = [
  ("printflow", "PrintFlow", "For offset and commercial printers", "Your whole press floor, from the moment a job comes in until the bill goes out. Designed by printing industry experts, it removes paperwork, reduces errors and keeps customers informed.", "#e3efff",
   [("Job cards", "Every detail of a job on one page: paper, colours, sizes, process and delivery date."),
@@ -46,11 +46,11 @@
 <div class="head"><h2>Fully customisable products, based on your needs</h2><p class="lead">Pick the product closest to your work. We add, change or remove what you need until it fits. <a href="/features#custom">See how we customise</a></p></div>
 <div class="tabs-row" role="tablist" aria-label="Products">
 {%- for item in items %}
-<button role="tab" id="dt-{{ item[0] }}" data-hash="{{ item[0] }}" aria-controls="dp-{{ item[0] }}">{{ item[1] }}</button>
+<button role="tab" id="dt-{{ item[0] }}" data-hash="{{ item[0] }}" aria-controls="dp-{{ item[0] }}"><img src="/assets/erpnext/images/trilence/{{ item[0] }}.png" alt="" width="40" height="40">{{ item[1] }}</button>
 {%- endfor %}
 </div>
 {%- for key, name, who, text, tint, feats in items %}
-<section class="prod" role="tabpanel" id="dp-{{ key }}" aria-labelledby="dt-{{ key }}">
+<section class="prod" style="--tint:{{ tint }}" role="tabpanel" id="dp-{{ key }}" aria-labelledby="dt-{{ key }}">
   <div class="prod-l">
     <img src="/assets/erpnext/images/trilence/{{ key }}.png" alt="" width="72" height="72" style="background:{{ tint }}">
     <h2>{{ name }}</h2>
