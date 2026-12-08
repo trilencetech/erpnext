@@ -1,265 +1,206 @@
-<!DOCTYPE html>
-<html lang="en">
+{% extends "templates/trilence_base.html" %}
+{% set page = "home" %}
+{% block title %}Trilence Tech | ERP and printing software, Ahmedabad{% endblock %}
+{% block description %}ERP and workflow software built around how your business works, with a product family made for printers: jobs, plates, books, finishing and billing.{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="wrap hero-in">
+    <canvas id="ring" aria-hidden="true"></canvas>
+    <div class="hero-copy">
+      <h1><span>Every job<i>.</i></span><span>Every rupee<i>.</i></span><span>One screen<i>.</i></span></h1>
+      <p class="lead">Trilence Tech builds software around the way your business already works. Printers run their whole day on it, from the first enquiry to the final bill.</p>
+      <div class="btns">
+        <a class="btn btn-primary" href="/contact?about=demo">Book a free demo</a>
+        <a class="btn btn-line" href="/products">See the products</a>
+      </div>
+    </div>
+  </div>
+</section>
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Trilence Tech - Smart ERP Solutions for Modern Businesses</title>
-    <meta name="description" content="ERP Implementation, Custom Development & Industry Solutions by Trilence Tech">
-    <link rel="stylesheet" href="/assets/erpnext/css/website.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-</head>
+<div class="strip"><ul class="wrap">
+  <li>24/7 tech support</li><li>Tally ready</li><li>GST billing</li><li>WhatsApp alerts</li><li>Works on any phone</li>
+</ul></div>
 
-<style>
-    .hero-carousel {
-        position: relative;
-        max-width: 600px;
-        margin: 2rem auto;
-        text-align: center;
-        overflow: hidden;
-    }
-
-    .carousel-item {
-        display: none;
-        padding: 2rem;
-        transition: opacity 0.6s ease-in-out;
-    }
-
-    .carousel-item.active {
-        display: block;
-    }
-
-    .carousel-controls {
-        position: absolute;
-        top: 50%;
-        width: 100%;
-        display: flex;
-        justify-content: space-between;
-    }
-
-    .carousel-controls button {
-        background: #ac6bca;
-        /* dark background for tech feel */
-        border: none;
-        color: #fff;
-        /* white arrow */
-        font-size: 1rem;
-        cursor: pointer;
-        padding: 0.5rem 0.75rem;
-        border-radius: 30%;
-        /* circular buttons */
-        box-shadow: 0 4px 8px #6e65c6;
-        transition: all 0.3s ease;
-    }
-
-    .carousel-controls button:hover {
-        background: #f59e0b;
-        /* accent color on hover */
-        color: #fff;
-        transform: scale(1.1);
-        /* subtle zoom */
-    }
-</style>
-
-<body>
-
-    {% include "templates/includes/__navigation.html" %}
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="container">
-            <div class="hero-content">
-                <h1 class="hero-title">
-                    Accelerate Growth with <span class="gradient-text">Next-Gen ERP Solutions</span>
-                </h1>
-                <p class="hero-subtitle">
-                    Intelligent Implementation | Custom Development | Seamless Integrations
-                </p>
-                
-                <!-- Carousel Section -->
-                <div class="hero-carousel">
-                    <div class="carousel-item">
-                        <h3>🛡️ 24/7 Tech Support</h3>
-                        <p>Always-on assistance for smooth operations.</p>
-                    </div>
-                    <div class="carousel-item active">
-                        <h3>🚀 Businesses Transforming</h3>
-                        <p>Across industries with ERP innovation.</p>
-                    </div>
-                    <div class="carousel-item active">
-                        <h3>⚡ Custom Solutions</h3>
-                        <p>Tailored solutions designed across industries.</p>
-                    </div>
-                    <div class="carousel-item active">
-                        <h3>✅ Proven Track Record</h3>
-                        <p>Multiple successful implementations with high client satisfaction.</p>
-                    </div>
-                    <div class="carousel-item active">
-                        <h3>👨‍💻 Expert Team</h3>
-                        <p>Consultants with 15+ years of experience in IT Industry</p>
-                    </div>
-                    <div class="carousel-controls" style="display: none;">
-                        <button class="prev">‹</button> 
-                        <button class="next">›</button>
-                    </div>
-                </div>
-
-                <div class="hero-cta">
-                    <a href="/contact" class="btn btn-white btn-lg">Get Started</a>
-                    <a href="/solutions" class="btn btn-outline btn-lg">Explore Solutions</a>
-                </div>
-            </div>
+<section class="night sec" aria-labelledby="job-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="job-h">Follow one job through the press</h2>
+      <p class="lead">5,000 brochures, four colour. This is what your team sees at each step, and why nobody has to ask “where is that job?”</p>
+    </div>
+    <div class="job" data-tabs data-auto="6000">
+      <div class="job-tabs" role="tablist" aria-label="Steps of a job">
+        <button role="tab" id="jt1" aria-controls="jp1">Quotation</button>
+        <button role="tab" id="jt2" aria-controls="jp2">Paper</button>
+        <button role="tab" id="jt3" aria-controls="jp3">Plates</button>
+        <button role="tab" id="jt4" aria-controls="jp4">Printing</button>
+        <button role="tab" id="jt5" aria-controls="jp5">Finishing</button>
+        <button role="tab" id="jt6" aria-controls="jp6">Delivery</button>
+        <button role="tab" id="jt7" aria-controls="jp7">Billing</button>
+      </div>
+      <div>
+        <div class="job-panel" role="tabpanel" id="jp1" aria-labelledby="jt1">
+          <p>The rate comes from your own rate master, so every quotation is worked out the same way.</p>
+          <div class="ticket"><div class="ticket-top">Quotation <small>Brochure, 5,000 copies</small></div><div class="ticket-body">
+            <dl class="kv"><div><dt>Printing, 4 colour</dt><dd>₹18,200</dd></div><div><dt>Paper</dt><dd>₹16,900</dd></div><div><dt>Lamination and folding</dt><dd>₹7,400</dd></div><div class="sum"><dt>Quotation</dt><dd>₹42,500</dd></div></dl>
+          </div></div>
         </div>
-    </section>
-
-    <!-- Features Section -->
-    <section class="features">
-        <div class="container">
-            <div class="section-header">
-                <h2 class="section-title">Why Choose Trilence Tech?</h2>
-                <p class="section-subtitle">Future-ready ERP solutions engineered for scalability and innovation</p>
-            </div>
-
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">🚀</div>
-                    <h3 class="feature-title">ERP Implementation</h3>
-                    <p class="feature-desc">Complete setup, customization, and deployment of ERP tailored to your
-                        business processes.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">🛠️</div>
-                    <h3 class="feature-title">Custom Development</h3>
-                    <p class="feature-desc">Bespoke modules and features designed specifically for your industry and
-                        requirements.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">🏭</div>
-                    <h3 class="feature-title">Industry Solutions</h3>
-                    <p class="feature-desc">Specialized solutions for Manufacturing, Printing, Retail, and Services
-                        sectors.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">📚</div>
-                    <h3 class="feature-title">Training & Support</h3>
-                    <p class="feature-desc">Comprehensive training programs and 24/7 technical support to ensure smooth
-                        operations.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">🔄</div>
-                    <h3 class="feature-title">Data Migration</h3>
-                    <p class="feature-desc">Seamless migration of your existing data to ERP with zero downtime.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">🔗</div>
-                    <h3 class="feature-title">Integration Services</h3>
-                    <p class="feature-desc">Connect ERP with your existing tools, payment gateways, and third-party
-                        services.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">✅</div>
-                    <h3 class="feature-title">Proven Track Record</h3>
-                    <p class="feature-desc">Multiple successful implementations across diverse industries with 98% client
-                        satisfaction rate.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">👨‍💻</div>
-                    <h3 class="feature-title">Expert Team</h3>
-                    <p class="feature-desc">Certified ERP consultants with 5+ years of experience in ERP
-                        implementation and customization.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">🚀</div>
-                    <h3 class="feature-title">Fast Deployment</h3>
-                    <p class="feature-desc">Average implementation time of 4-6 weeks with minimal disruption to your
-                        operations.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">💰</div>
-                    <h3 class="feature-title">Cost-Effective</h3>
-                    <p class="feature-desc">Transparent pricing with no hidden costs. Best ROI in the market for ERP
-                        solutions.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">📞</div>
-                    <h3 class="feature-title">24/7 Support</h3>
-                    <p class="feature-desc">Dedicated support team available round the clock to help you with any
-                        issues.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon">🔧</div>
-                    <h3 class="feature-title">Custom Solutions</h3>
-                    <p class="feature-desc">Tailored solutions designed specifically for your industry and business
-                        processes.</p>
-                </div>
-            </div>
+        <div class="job-panel" role="tabpanel" id="jp2" aria-labelledby="jt2">
+          <p>If the client supplies the paper, they log in and see their own stock. Short paper shows up before the job starts.</p>
+          <div class="ticket"><div class="ticket-top">Paper stock <small>Art paper, 130 gsm</small></div><div class="ticket-body">
+            <div class="bar duo" aria-hidden="true"><i style="width:65%"></i><i style="width:35%"></i></div>
+            <dl class="kv"><div><dt>In stock</dt><dd>4,000 sheets</dd></div><div><dt>For this job</dt><dd>2,600 sheets</dd></div><div class="sum"><dt>Left after it</dt><dd>1,400 sheets</dd></div></dl>
+          </div></div>
         </div>
-    </section>
-
-    <!-- CTA Section -->
-    <section class="cta-section">
-        <div class="container">
-            <div class="cta-content">
-                <h2 class="cta-title">Ready to Transform Your Business?</h2>
-                <p class="cta-subtitle">Book a free consultation and discover how intelligent ERP can redefine your
-                    business</p>
-                <div class="cta-buttons">
-                    <a href="/contact" class="btn btn-white btn-lg">Contact Us</a>
-                    <a href="/pricing-page" class="btn btn-outline-white btn-lg">View Pricing</a>
-                </div>
-            </div>
+        <div class="job-panel" role="tabpanel" id="jp3" aria-labelledby="jt3">
+          <p>Plates are ordered by size and colour. Stock comes down by itself when they leave the plate room.</p>
+          <div class="ticket"><div class="ticket-top">Plate order <span class="tag">Delivered</span></div><div class="ticket-body">
+            <div class="plates"><div style="background:#0083b8">Cyan</div><div style="background:#c4116f">Magenta</div><div style="background:#f5d000;color:#3d3200">Yellow</div><div style="background:#1c2230">Black</div></div>
+          </div></div>
         </div>
-    </section>
+        <div class="job-panel" role="tabpanel" id="jp4" aria-labelledby="jt4">
+          <p>The schedule shows which job is on which machine today, and flags the urgent ones for everybody.</p>
+          <div class="ticket"><div class="ticket-top">On the machine <span class="tag o">Urgent</span></div><div class="ticket-body">
+            <dl class="kv"><div><dt>Machine</dt><dd>Four-colour offset</dd></div><div><dt>Status</dt><dd>Printing</dd></div><div class="sum"><dt>Sheets printed</dt><dd>1,700 of 2,600</dd></div></dl>
+            <div class="bar" aria-hidden="true"><i style="width:65%"></i></div>
+          </div></div>
+        </div>
+        <div class="job-panel" role="tabpanel" id="jp5" aria-labelledby="jt5">
+          <p>Lamination, cutting, folding, binding: each operation is ticked off as it is done, in-house or outside.</p>
+          <div class="ticket"><div class="ticket-top">Finishing <small>2 of 4 done</small></div><div class="ticket-body">
+            <ul class="ticks"><li>Lamination <span class="tag">Done</span></li><li>Cutting <span class="tag">Done</span></li><li>Folding <span class="tag b">In progress</span></li><li>Packing <span class="tag o">Waiting</span></li></ul>
+          </div></div>
+        </div>
+        <div class="job-panel" role="tabpanel" id="jp6" aria-labelledby="jt6">
+          <p>The challan prints as the parcel leaves, and the client hears from you before they think of calling.</p>
+          <div class="ticket"><div class="ticket-top">Delivery challan <small>5,000 copies, 10 boxes</small></div><div class="ticket-body">
+            <div class="chat">Your brochures are ready and out for delivery: 5,000 copies in 10 boxes.<small>Sent on WhatsApp</small></div>
+          </div></div>
+        </div>
+        <div class="job-panel" role="tabpanel" id="jp7" aria-labelledby="jt7">
+          <p>The bill is made from what was delivered, so nothing is missed. It goes on to Tally without typing it twice.</p>
+          <div class="ticket"><div class="ticket-top">Bill <span class="tag">Sent to Tally</span></div><div class="ticket-body">
+            <dl class="kv"><div><dt>5,000 brochures</dt><dd>₹42,500</dd></div><div><dt>GST 18%</dt><dd>₹7,650</dd></div><div class="sum"><dt>Total</dt><dd>₹50,150</dd></div></dl>
+          </div></div>
+        </div>
+        <p class="sample" style="margin-top:16px">Sample job with sample figures.</p>
+      </div>
+    </div>
+  </div>
+</section>
 
-    {% include "templates/includes/__footer.html" %}
+<section class="sec" aria-labelledby="fam-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="fam-h">Four products that know the trade</h2>
+      <p class="lead">Take the one that fits your shop, or run them together.</p>
+    </div>
+    <div class="fam">
+      <a href="/products#printflow" data-name="PrintFlow">
+        <h3><img src="/assets/erpnext/images/trilence/printflow.png" alt="" width="52" height="52">PrintFlow</h3>
+        <p>Create and schedule jobs, follow every process live, deliver with challans and bill in a click.</p>
+        <div class="art gantt" aria-hidden="true">
+          <div>Machine 1<span><i style="left:1.5%;width:34%"></i><i class="y" style="left:37%;width:21%"></i><i class="s" style="left:60%;width:30%"></i></span></div>
+          <div>Machine 2<span><i class="g" style="left:8%;width:26%"></i><i style="left:36%;width:40%"></i></span></div>
+          <div>Cutting<span><i class="s" style="left:24%;width:20%"></i><i class="g" style="left:62%;width:18%"></i></span></div>
+        </div>
+      </a>
+      <a href="/products#bookprintflow" data-name="BookPrintFlow">
+        <h3><img src="/assets/erpnext/images/trilence/bookprintflow.png" alt="" width="52" height="52">BookPrintFlow</h3>
+        <p>For book printers: enquiry, quotation, printing, binding and delivery, with paper and roll stock.</p>
+        <div class="art books" aria-hidden="true"><i style="height:78%;background:#b3300a"></i><i style="height:94%;background:#f04a14"></i><i style="height:66%;background:#ff8a18"></i><i style="height:86%;background:#0a1a38"></i><i style="height:100%;background:#ffb01f"></i><i style="height:72%;background:#f04a14"></i><i style="height:90%;background:#b3300a"></i></div>
+      </a>
+      <a href="/products#plateflow" data-name="PlateFlow">
+        <h3><img src="/assets/erpnext/images/trilence/plateflow.png" alt="" width="52" height="52">PlateFlow</h3>
+        <p>For plate makers: orders, challans and party bills, with stock by size for every branch.</p>
+        <div class="art" aria-hidden="true"><table class="grid-stock"><tr><th></th><th>Branch A</th><th>Branch B</th></tr><tr><th>560 × 670</th><td>420</td><td>185</td></tr><tr><th>605 × 745</th><td class="low">12</td><td>240</td></tr><tr><th>770 × 1030</th><td>96</td><td>130</td></tr></table></div>
+      </a>
+      <a href="/products#postpressflow" data-name="PostPressFlow">
+        <h3><img src="/assets/erpnext/images/trilence/postpressflow.png" alt="" width="52" height="52">PostPressFlow</h3>
+        <p>For finishing houses: lamination, cutting, binding and more, tracked from receiving the job to billing it.</p>
+        <div class="art steps-art" aria-hidden="true"><span class="on">Received</span><span class="on">Lamination</span><span class="on">Spot UV</span><span>Cutting</span><span>Binding</span><span>Delivery</span></div>
+      </a>
+    </div>
+  </div>
+</section>
 
-    <script src="/assets/erpnext/js/website.js"></script>
+<section class="sec mist" aria-labelledby="ai-h">
+  <div class="wrap">
+    <div class="gets">
+      <div>
+        <h2 id="ai-h">Ask it like you would ask a person</h2>
+        <p class="lead" style="margin-top:22px">No menus to learn and no filters to set. Type or speak a question in plain words and the AI search brings up the right list.</p>
+      </div>
+      <div class="ai">
+        <div class="ai-q"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0a5ce2" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg><span id="ask">Jobs waiting for delivery this week</span></div>
+        <ul><li>Brochure, 5,000 copies <span>Tuesday</span></li><li>Letterhead, 2,000 copies <span>Wednesday</span></li><li>Catalogue, 1,000 copies <span>Friday</span></li></ul>
+      </div>
+    </div>
+    <ul class="plain" style="margin-top:var(--gap)">
+      <li><h3>Your client checks for themselves</h3><p>Paper stock and job status on their own login, so your phone rings less.</p></li>
+      <li><h3>Every firm and branch together</h3><p>Switch between billing firms and branches without separate software.</p></li>
+      <li><h3>The right view for each person</h3><p>Owner, manager, designer, accountant: each sees the work that is theirs.</p></li>
+      <li><h3>Installs like an app</h3><p>On a phone, tablet or computer, from the browser. No app store needed.</p></li>
+      <li><h3>Reports you can act on</h3><p>What is pending, what is unbilled and which party brings the work. Excel and PDF in one click.</p></li>
+      <li><h3>Shaped to your process</h3><p>If your shop does a step differently, we change the software and not your shop.</p></li>
+    </ul>
+  </div>
+</section>
 
-    <script>
-        window.onload = function () {
-            const items = document.querySelectorAll('.carousel-item');
-            const prevBtn = document.querySelector('.prev');
-            const nextBtn = document.querySelector('.next');
-            let index = 0;
+<section class="sec" aria-labelledby="ind-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="ind-h">Not a printer? We build for you too.</h2>
+      <p class="lead">The same team sets up ERP and writes custom software for other trades.</p>
+    </div>
+    <div class="ind">
+      {%- for key, name, text in [
+        ("trading", "Trading", "Purchase, sales, GST invoices, e-way bills and accounts in one place."),
+        ("healthcare", "Healthcare", "Patients, appointments and billing for clinics, hospitals and AYUSH practitioners."),
+        ("retail", "Retail and e-commerce", "Barcode billing, stock across stores and loyalty programmes."),
+        ("education", "Education", "Courses, students and progress for schools and training teams.")] %}
+      <a href="/solutions#{{ key }}"><h3>{{ name }}</h3><p>{{ text }}</p><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a>
+      {%- endfor %}
+    </div>
+  </div>
+</section>
 
-            function showSlide(i) {
-                items.forEach((item, idx) => {
-                    item.classList.toggle('active', idx === i);
-                });
-            }
+<section class="sec mist" aria-labelledby="why-h">
+  <div class="wrap">
+    <div class="head"><h2 id="why-h">Why choose Trilence Tech?</h2></div>
+    <ul class="plain">
+      <li><h3>Proven track record</h3><p>Multiple successful implementations across diverse industries, with happy clients to show for it.</p></li>
+      <li><h3>Expert team</h3><p>Certified ERP consultants with 5+ years of experience in ERP implementation and customisation.</p></li>
+      <li><h3>Fast deployment</h3><p>Live in 4 to 6 weeks on average, with minimal disruption to your operations.</p></li>
+      <li><h3>Cost-effective</h3><p>Transparent pricing with no hidden costs, and the best ROI in the market for ERP.</p></li>
+      <li><h3>Training and 24/7 support</h3><p>Comprehensive training, and a dedicated team available round the clock for any issue.</p></li>
+      <li><h3>Data migration</h3><p>Your existing data moved to ERP with zero downtime.</p></li>
+      <li><h3>ERP implementation</h3><p>Complete setup, customisation and deployment, tailored to your processes.</p></li>
+      <li><h3>Custom development</h3><p>Modules and features for your industry: manufacturing, printing, retail, services and more.</p></li>
+      <li><h3>Integration services</h3><p>ERP connected with your existing tools, payment gateways and third-party services.</p></li>
+    </ul>
+  </div>
+</section>
 
-            // Manual controls
-            prevBtn.addEventListener('click', () => {
-                index = (index > 0) ? index - 1 : items.length - 1;
-                showSlide(index);
-            });
+{% if show_sample_quote -%}
+{#- Sample only, shown in developer mode (see home.py). Replace with a real client's words, then drop the if. #}
+<section class="sec" aria-label="What clients say">
+  <figure class="wrap quote">
+    <blockquote class="say">“The client’s own words go here: what was hard before, and what is easier now.”</blockquote>
+    <figcaption><b>Client name</b><span>Role, company, city</span><span class="tag o">Sample, not shown on the live site</span></figcaption>
+  </figure>
+</section>
+{%- endif %}
 
-            nextBtn.addEventListener('click', () => {
-                index = (index < items.length - 1) ? index + 1 : 0;
-                showSlide(index);
-            });
-
-            // Auto-play every 4 seconds
-            setInterval(() => {
-                index = (index < items.length - 1) ? index + 1 : 0;
-                showSlide(index);
-            }, 4000);
-
-            // Initialize first slide
-            showSlide(index);
-        };
-    </script>
-
-</body>
-
-</html>
+<section class="sec"{% if show_sample_quote %} style="padding-top:0"{% endif %} aria-labelledby="how-h">
+  <div class="wrap">
+    <div class="head"><h2 id="how-h">From first call to going live</h2></div>
+    <ol class="how">
+      <li><h3>We watch how you work</h3><p>We sit with your team and note each step, including the ones kept in registers.</p></li>
+      <li><h3>We fit the software</h3><p>Your rates, formats, parties and approvals go in. You try it as it takes shape.</p></li>
+      <li><h3>We move you across</h3><p>Old data comes over and every user is trained on their own screen.</p></li>
+      <li><h3>We stay</h3><p>Questions answered and changes made, long after the first day.</p></li>
+    </ol>
+  </div>
+</section>
+{% include "templates/includes/trilence_end.html" %}
+{% endblock %}

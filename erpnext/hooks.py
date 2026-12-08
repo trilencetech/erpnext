@@ -129,6 +129,13 @@ website_context = {
     "splash_image": "/assets/erpnext/images/trilence_logo.png",
 }
 
+# old website addresses, now part of other pages
+website_redirects = [
+    {"source": "/pricing-page", "target": "/pricing"},
+    {"source": "/domains", "target": "/solutions"},
+    {"source": "/solutions-cpy", "target": "/solutions"},
+]
+
 # nosemgrep
 website_route_rules = [
     {"from_route": "/orders", "to_route": "Sales Order"},

@@ -1,0 +1,39 @@
+{#- Trilence Tech website: every public page extends this. Styles: public/css/trilence.css,
+    script: public/js/trilence.js. After changing either, raise V so browsers take the new copy. -#}
+{%- set V = "9" -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Trilence Tech{% endblock %}</title>
+<meta name="description" content="{% block description %}{% endblock %}">
+<meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="https://trilencetech.com{% block canonical %}/{% endblock %}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Trilence Tech">
+<meta property="og:title" content="{{ self.title() }}">
+<meta property="og:description" content="{{ self.description() }}">
+<meta property="og:url" content="https://trilencetech.com{{ self.canonical() }}">
+<meta property="og:image" content="https://trilencetech.com/assets/erpnext/images/trilence/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/assets/erpnext/images/trilence_logo_nt.png">
+<link rel="apple-touch-icon" href="/assets/erpnext/images/trilence_logo.png">
+<link rel="preload" href="/assets/erpnext/fonts/trilence/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/erpnext/css/trilence.css?v={{ V }}">
+<script>document.documentElement.className = 'js'; window.frappe = window.frappe || {};</script>
+<!-- csrf_token -->
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Organization","name":"Trilence Tech LLP","url":"https://trilencetech.com","logo":"https://trilencetech.com/assets/erpnext/images/trilence_logo.png","email":"info@trilencetech.com","telephone":"+91-63526-09063","address":{"@type":"PostalAddress","streetAddress":"Sola Road, Science City","addressLocality":"Ahmedabad","addressRegion":"Gujarat","addressCountry":"IN"}}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+{% include "templates/includes/trilence_nav.html" %}
+<main id="main">
+{% block content %}{% endblock %}
+</main>
+{% include "templates/includes/trilence_footer.html" %}
+<script src="/assets/erpnext/js/trilence.js?v={{ V }}" defer></script>
+</body>
+</html>

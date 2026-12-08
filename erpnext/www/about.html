@@ -1,247 +1,29 @@
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>About Us - Trilence Tech | Smart ERP Solutions</title>
-    <meta name="description"
-        content="Learn about Trilence Tech - your trusted partner for ERP implementation and custom ERP solutions">
-    <link rel="stylesheet" href="/assets/erpnext/css/website.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>
-        .about-hero {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            padding: 80px 0;
-            color: white;
-            text-align: center;
-        }
-
-        .timeline {
-            padding: 80px 0;
-            background: #f8fafc;
-        }
-
-        .timeline-item {
-            display: flex;
-            gap: 30px;
-            margin-bottom: 40px;
-        }
-
-        .timeline-year {
-            min-width: 120px;
-            font-size: 32px;
-            font-weight: 800;
-            color: #2563eb;
-        }
-
-        .timeline-content {
-            flex: 1;
-            background: white;
-            padding: 30px;
-            border-radius: 12px;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
-        }
-
-        .values-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 30px;
-            margin-top: 40px;
-        }
-
-        .value-card {
-            text-align: center;
-            padding: 40px 30px;
-        }
-
-        .value-icon {
-            width: 80px;
-            height: 80px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 36px;
-            margin: 0 auto 20px;
-        }
-    </style>
-</head>
-
-<body>
-    {% include "templates/includes/__navigation.html" %}
-
-    <!-- Hero -->
-    <section class="about-hero">
-        <div class="container">
-            <h1 style="font-size: 48px; font-weight: 800; margin-bottom: 20px;">
-                About Trilence Tech
-            </h1>
-            <p style="font-size: 20px; opacity: 0.9; max-width: 700px; margin: 0 auto;">
-                Empowering businesses across India with smart ERP solutions and custom development services
-            </p>
-        </div>
-    </section>
-
-    <!-- Mission & Vision -->
-    <section style="padding: 80px 0;">
-        <div class="container">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: center;">
-                <div>
-                    <h2 style="font-size: 36px; font-weight: 700; margin-bottom: 20px;">
-                        Our Mission
-                    </h2>
-                    <p style="font-size: 18px; line-height: 1.8; color: #64748b; margin-bottom: 30px;">
-                        To empower businesses of all sizes with world-class ERP solutions that streamline operations,
-                        boost productivity, and drive growth. We believe in making enterprise-grade technology
-                        accessible and affordable for every business.
-                    </p>
-                    <p style="font-size: 18px; line-height: 1.8; color: #64748b;">
-                        Through our expertise in ERP and custom development, we help companies transform
-                        their business processes and achieve operational excellence.
-                    </p>
-                </div>
-                <div>
-                    <h2 style="font-size: 36px; font-weight: 700; margin-bottom: 20px;">
-                        Our Vision
-                    </h2>
-                    <p style="font-size: 18px; line-height: 1.8; color: #64748b; margin-bottom: 30px;">
-                        To become India's most trusted partner for ERP implementation and digital transformation,
-                        known for our technical excellence, customer-first approach, and innovative solutions.
-                    </p>
-                    <p style="font-size: 18px; line-height: 1.8; color: #64748b;">
-                        We envision a future where every business, regardless of size, has access to powerful
-                        tools that enable them to compete and thrive in the digital economy.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Our Values -->
-    <section style="padding: 80px 0;">
-        <div class="container">
-            <div class="section-header">
-                <h2 class="section-title">Our Core Values</h2>
-                <p class="section-subtitle">What drives us every day</p>
-            </div>
-
-            <div class="values-grid">
-                <div class="value-card">
-                    <div class="value-icon">🎯</div>
-                    <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 15px;">Excellence</h3>
-                    <p style="color: #64748b; line-height: 1.6;">
-                        We strive for excellence in every project, delivering solutions that exceed expectations.
-                    </p>
-                </div>
-
-                <div class="value-card">
-                    <div class="value-icon">💡</div>
-                    <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 15px;">Innovation</h3>
-                    <p style="color: #64748b; line-height: 1.6;">
-                        Constantly innovating to provide cutting-edge solutions that solve real business problems.
-                    </p>
-                </div>
-
-                <div class="value-card">
-                    <div class="value-icon">🤝</div>
-                    <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 15px;">Partnership</h3>
-                    <p style="color: #64748b; line-height: 1.6;">
-                        We see ourselves as partners in your success, not just service providers.
-                    </p>
-                </div>
-
-                <div class="value-card">
-                    <div class="value-icon">⚡</div>
-                    <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 15px;">Agility</h3>
-                    <p style="color: #64748b; line-height: 1.6;">
-                        Quick to adapt, fast to implement, and always ready to pivot based on your needs.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Our Story / Timeline -->
-    <section class="timeline" style="display: none;">
-        <div class="container">
-            <div class="section-header">
-                <h2 class="section-title">Our Journey</h2>
-                <p class="section-subtitle">Building excellence one project at a time</p>
-            </div>
-
-            <div class="timeline-item">
-                <div class="timeline-year">2020</div>
-                <div class="timeline-content">
-                    <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 10px;">Founded</h3>
-                    <p style="color: #64748b; line-height: 1.6;">
-                        Trilence Tech was founded with a vision to make enterprise-grade ERP solutions
-                        accessible to businesses across India. Started with a team of 3 passionate developers.
-                    </p>
-                </div>
-            </div>
-
-            <div class="timeline-item">
-                <div class="timeline-year">2021</div>
-                <div class="timeline-content">
-                    <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 10px;">First 20 Clients</h3>
-                    <p style="color: #64748b; line-height: 1.6;">
-                        Successfully implemented ERP for 20+ businesses across manufacturing,
-                        retail, and services sectors. Expanded team to 8 members.
-                    </p>
-                </div>
-            </div>
-
-            <div class="timeline-item">
-                <div class="timeline-year">2023</div>
-                <div class="timeline-content">
-                    <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 10px;">PrintFlow Launch</h3>
-                    <p style="color: #64748b; line-height: 1.6;">
-                        Launched PrintFlow - our flagship product for the printing industry.
-                        Custom-built job card management solution serving 25+ printing companies.
-                    </p>
-                </div>
-            </div>
-
-            <div class="timeline-item">
-                <div class="timeline-year">2024</div>
-                <div class="timeline-content">
-                    <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 10px;">Scale & Growth</h3>
-                    <p style="color: #64748b; line-height: 1.6;">
-                        Crossed 50+ active clients. Expanded services to include API integrations,
-                        WhatsApp Business solutions, and industry-specific customizations.
-                    </p>
-                </div>
-            </div>
-
-            <div class="timeline-item">
-                <div class="timeline-year">2026</div>
-                <div class="timeline-content">
-                    <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 10px;">Today</h3>
-                    <p style="color: #64748b; line-height: 1.6;">
-                        Leading ERP implementation partner with 100+ successful projects,
-                        dedicated team of 15+ experts, and expanding to new industries and solutions.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- CTA -->
-    <section class="cta-section">
-        <div class="container">
-            <h2 class="cta-title">Ready to Partner with Us?</h2>
-            <p class="cta-subtitle">Let's discuss how we can help transform your business</p>
-            <div class="cta-buttons">
-                <a href="/contact" class="btn btn-white btn-lg">Get in Touch</a>
-                <a href="/solutions" class="btn btn-outline-white btn-lg">View Our Solutions</a>
-            </div>
-        </div>
-    </section>
-
-    {% include "templates/includes/__footer.html" %}
-
-</body>
-
-</html>
+{% extends "templates/trilence_base.html" %}
+{% set page = "about" %}
+{% block title %}About Trilence Tech | Software company in Ahmedabad{% endblock %}
+{% block description %}Trilence Tech LLP is a software company in Ahmedabad that builds ERP and printing software around the way each business works.{% endblock %}
+{% block canonical %}/about{% endblock %}
+{% block content %}
+<section class="top"><div class="wrap">
+  <h1>We learn your work first</h1>
+  <p class="lead">Trilence Tech is a software company in Ahmedabad. Our consultants bring more than 15 years in IT, and the habit of sitting with your team before writing a line of code.</p>
+</div>
+<canvas id="ring" data-zoom=".56" data-start="26.2" aria-hidden="true"></canvas></section>
+<section class="sec"><div class="wrap">
+  <p class="say">Good software should feel like your best employee: knows the job, remembers everything, never needs telling twice.</p>
+</div></section>
+<section class="sec night"><div class="wrap two">
+  <div><h2>Our mission</h2><p class="lead">To put the kind of systems large companies rely on within reach of every business, at a size and price that suit it.</p></div>
+  <div><h2>Our vision</h2><p class="lead">To be the partner Indian businesses trust most with the software they run on.</p></div>
+</div></section>
+<section class="sec"><div class="wrap">
+  <div class="head"><h2>How we like to work</h2></div>
+  <div class="plain" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+    <div><h3>Finish things properly</h3><p>A feature is done when your team uses it every day, not when it is delivered.</p></div>
+    <div><h3>Keep improving</h3><p>When one idea proves itself, like searching in plain words, it finds its way into the rest of our products.</p></div>
+    <div><h3>Be a partner</h3><p>We tell you when you don’t need something, even if you asked for it.</p></div>
+    <div><h3>Move quickly</h3><p>Small changes should not take months, so we work in short steps you can see.</p></div>
+  </div>
+</div></section>
+{% include "templates/includes/trilence_end.html" %}
+{% endblock %}

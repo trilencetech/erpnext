@@ -1,0 +1,16 @@
+{%- set links = [("products", "Products"), ("solutions", "Solutions"), ("pricing", "Pricing"), ("about", "About"), ("contact", "Contact")] -%}
+<header class="nav" id="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="/" aria-label="Trilence Tech, home">
+      <img src="/assets/erpnext/images/trilence_logo_nt.png" alt="" width="44" height="44">
+      <span><b>Trilence Tech</b><small>Smart IT Solutions</small></span>
+    </a>
+    <nav class="nav-links" id="navLinks" aria-label="Main">
+      {%- for href, label in links %}
+      <a href="/{{ href }}"{% if page == href %} aria-current="page"{% endif %}>{{ label }}</a>
+      {%- endfor %}
+      <a class="btn btn-primary" href="/contact?about=demo">Book a free demo</a>
+    </nav>
+    <button class="burger" id="burger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="navLinks"><i></i><i></i></button>
+  </div>
+</header>
