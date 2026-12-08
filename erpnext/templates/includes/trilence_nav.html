@@ -1,4 +1,33 @@
-{%- set links = [("products", "Products"), ("solutions", "Solutions"), ("pricing", "Pricing"), ("about", "About"), ("contact", "Contact")] -%}
+{#- Each entry: label, address, pages it stands for, and its drop-down: groups of (title, address, links). -#}
+{%- set menu = [
+  ("Home", "/", ["home"], []),
+  ("Products", "", ["products"], [
+    ("All products", "/products", [
+      ("/products#printflow", "PrintFlow", "Offset and commercial printers"),
+      ("/products#bookprintflow", "BookPrintFlow", "Book printers and publishers"),
+      ("/products#plateflow", "PlateFlow", "Plate makers and CTP houses"),
+      ("/products#postpressflow", "PostPressFlow", "Finishing and binding houses")])]),
+  ("Features", "", ["features"], [
+    ("All features", "/features", [
+      ("/features#custom", "Fits your business", "Fully customisable"),
+      ("/features#cloud", "Any device, any time", "On the cloud"),
+      ("/features#ai", "AI and reports", "Dashboards and search"),
+      ("/features#connect", "Connected", "WhatsApp, Tally and more")])]),
+  ("Industries", "", ["solutions"], [
+    ("All industries", "/solutions", [
+      ("/solutions#printing", "Printing", ""), ("/solutions#trading", "Trading", ""),
+      ("/solutions#healthcare", "Healthcare", ""), ("/solutions#retail", "Retail and e-commerce", ""),
+      ("/solutions#education", "Education", ""), ("/solutions#more", "More industries", "")])]),
+  ("Services", "", ["services"], [
+    ("All services", "/services", [
+      ("/services#erp", "ERP implementation", ""), ("/services#development", "Custom development", ""),
+      ("/services#integration", "Integration and migration", ""), ("/services#support", "Training and 24/7 support", ""),
+      ("/services#process", "How we work", "")])]),
+  ("Company", "", ["about", "pricing", "contact"], [
+    ("", "", [
+      ("/about", "About us", "Who we are and why to choose us"),
+      ("/pricing", "Pricing", "A quote for your own business"),
+      ("/contact", "Contact", "Call, WhatsApp or write to us")])])] -%}
 <header class="nav" id="nav">
   <div class="wrap nav-in">
     <a class="brand" href="/" aria-label="Trilence Tech, home">
@@ -6,8 +35,24 @@
       <span><b>Trilence Tech</b><small>Smart IT Solutions</small></span>
     </a>
     <nav class="nav-links" id="navLinks" aria-label="Main">
-      {%- for href, label in links %}
-      <a href="/{{ href }}"{% if page == href %} aria-current="page"{% endif %}>{{ label }}</a>
+      {%- for label, href, pages, subs in menu %}
+      {%- if subs %}
+      <div class="grp">
+        <button type="button" class="item{% if page in pages %} on{% endif %}" aria-expanded="false" aria-controls="sub-{{ label|lower }}">{{ label }}<svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1.5 1.5L6 6l4.5-4.5"/></svg></button>
+        <div class="sub{% if subs|length > 1 %} cols{% endif %}" id="sub-{{ label|lower }}">
+          {%- for title, address, links in subs %}
+          <div>
+            {%- if title %}<a class="sub-h" href="{{ address }}">{{ title }}</a>{% endif %}
+            {%- for link, name, note in links %}
+            <a href="{{ link }}"{% if link == "/" ~ page %} aria-current="page"{% endif %}><b>{{ name }}</b>{% if note %}<small>{{ note }}</small>{% endif %}</a>
+            {%- endfor %}
+          </div>
+          {%- endfor %}
+        </div>
+      </div>
+      {%- else %}
+      <a class="item{% if page in pages %} on{% endif %}" href="{{ href }}"{% if page in pages %} aria-current="page"{% endif %}>{{ label }}</a>
+      {%- endif %}
       {%- endfor %}
       <a class="btn btn-primary" href="/contact?about=demo">Book a free demo</a>
     </nav>

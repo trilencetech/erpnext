@@ -1,0 +1,11 @@
+{#- The sample day's schedule on Home and Products. Each job: left %, width %, colour, name. -#}
+<div class="gantt">
+  <div class="hours">Today<span><b>9 am</b><b>12 pm</b><b>3 pm</b><b>6 pm</b></span></div>
+  {%- for machine, jobs in [
+    ("Komori", [(1, 33, "", "Brochure"), (35, 28, "y", "Posters"), (64, 35, "s", "Catalogue")]),
+    ("Heidelberg", [(6, 28, "g", "Flyers"), (37, 45, "", "Cartons")]),
+    ("Polar cutter", [(35, 32, "", "Brochure"), (69, 29, "g", "Flyers")]),
+    ("Dispatch", [(2, 30, "s", "Cards"), (65, 34, "", "Brochure")])] %}
+  <div>{{ machine }}<span>{% for left, width, colour, job in jobs %}<i{% if colour %} class="{{ colour }}"{% endif %} style="left:{{ left }}%;width:{{ width }}%">{{ job }}</i>{% endfor %}</span></div>
+  {%- endfor %}
+</div>

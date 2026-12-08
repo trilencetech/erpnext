@@ -1,0 +1,73 @@
+{% extends "templates/trilence_base.html" %}
+{% set page = "services" %}
+{% block title %}Services: ERP, custom development and support | Trilence Tech{% endblock %}
+{% block description %}ERP implementation, custom development, integration, data migration, training and 24/7 support, live in 4 to 6 weeks on average.{% endblock %}
+{% block canonical %}/services{% endblock %}
+{% block content %}
+<section class="top"><div class="wrap">
+  <h1>From plan to go-live</h1>
+  <p class="lead">ERP implementation, custom development and support, handled by one team.</p>
+</div>
+<canvas id="ring" data-zoom=".56" data-start="22.9" aria-hidden="true"></canvas></section>
+<section class="sec"><div class="wrap" data-tabs>
+  <div class="tabs-row" role="tablist" aria-label="Services">
+    <button role="tab" id="t-erp" data-hash="erp" aria-controls="p-erp">ERP implementation</button>
+    <button role="tab" id="t-development" data-hash="development" aria-controls="p-development">Custom development</button>
+    <button role="tab" id="t-integration" data-hash="integration" aria-controls="p-integration">Integration and migration</button>
+    <button role="tab" id="t-support" data-hash="support" aria-controls="p-support">Training and support</button>
+  </div>
+  <div class="sol" role="tabpanel" id="p-erp" aria-labelledby="t-erp">
+    <div><h2>ERP implementation</h2><p class="lead" style="margin-bottom:28px">Complete setup, customisation and deployment, tailored to your processes. We handle everything from planning to go-live, so you can focus on running your business.</p>
+      <div class="btns"><a class="btn btn-primary" href="/contact?about=plan&amp;plan=ERP%20implementation">Request an implementation quote</a></div></div>
+    <div><ul class="yes big"><li>Requirements analysis and business process mapping</li><li>ERP installation and configuration</li><li>Module customisation and workflow setup</li><li>Data migration from existing systems</li><li>User training and documentation</li><li>Go-live support and post-implementation assistance</li></ul></div>
+  </div>
+  <div class="sol" role="tabpanel" id="p-development" aria-labelledby="t-development">
+    <div><h2>Custom development</h2><p class="lead" style="margin-bottom:28px">Modules, features and integrations for what only your business does, in manufacturing, printing, retail, services and more.</p>
+      <div class="btns"><a class="btn btn-primary" href="/contact?about=plan&amp;plan=Custom%20development">Discuss your project</a></div></div>
+    <div><ul class="yes big"><li>Custom DocTypes and forms</li><li>Automated workflows and scripts</li><li>Custom reports and dashboards</li><li>Customer and vendor portals</li><li>Mobile app development</li><li>Email and WhatsApp automation</li><li>Manufacturing MES, with real-time production tracking and quality control</li><li>Job management for printing companies, as in PrintFlow</li></ul></div>
+  </div>
+  <div class="sol" role="tabpanel" id="p-integration" aria-labelledby="t-integration">
+    <div><h2>Integration and data migration</h2><p class="lead" style="margin-bottom:28px">Your new software works with the tools you keep, and starts with the data you already have.</p>
+      <div class="btns"><a class="btn btn-primary" href="/contact?about=plan&amp;plan=Integration">Ask about your tools</a></div></div>
+    <div><ul class="lines"><li><h3>Integration services</h3><p>ERP connected with your existing tools, payment gateways and third-party APIs.</p></li><li><h3>E-commerce integration</h3><p>ERP in sync with Shopify, WooCommerce and Magento for inventory and orders.</p></li><li><h3>Data migration</h3><p>Your existing data moved to ERP with zero downtime.</p></li></ul></div>
+  </div>
+  <div class="sol" role="tabpanel" id="p-support" aria-labelledby="t-support">
+    <div><h2>Training and 24/7 support</h2><p class="lead" style="margin-bottom:28px">Comprehensive training, and a dedicated team available round the clock, so your ERP runs smoothly and grows with your business.</p>
+      <div class="btns"><a class="btn btn-primary" href="/contact?about=plan&amp;plan=Support">Ask about support</a></div></div>
+    <div><ul class="yes big"><li>Training for all users and administrators</li><li>Phone, email and WhatsApp support</li><li>Bug fixes and issue resolution</li><li>Regular system updates</li><li>Daily backups and monitoring</li><li>Performance optimisation</li><li>Ongoing user training</li></ul></div>
+  </div>
+</div></section>
+<section class="sec mist" id="process"><div class="wrap">
+  <div class="sol" style="margin-bottom:56px">
+    <div><h2>Live in 4 to 6 weeks</h2><p class="lead">From registers and Excel to your own software, while your daily work carries on.</p></div>
+    <div class="ticket" style="min-height:0"><div class="ticket-top">A typical printing unit <small>6 working days a week</small></div><div class="ticket-body">
+      <dl class="kv"><div><dt>Visit and plan</dt><dd>1 to 2 weeks</dd></div><div><dt>Set up and trial on real jobs</dt><dd>2 weeks</dd></div><div><dt>Data from Excel and Tally</dt><dd>3 to 6 days</dd></div><div><dt>Training and first live bill</dt><dd>3 to 6 days</dd></div><div class="sum"><dt>Total</dt><dd>4 to 6 weeks</dd></div></dl>
+    </div></div>
+  </div>
+  <ol class="how six">
+    <li><h3>We visit</h3><p>We follow a real job from counter to dispatch, and collect your job card, bill and rate list.</p></li>
+    <li><h3>You approve the plan</h3><p>You see sample screens, choose what comes first and agree the dates.</p></li>
+    <li><h3>We set it up</h3><p>Your machines, parties, rates and formats go in. You try it on real jobs.</p></li>
+    <li><h3>We bring your data</h3><p>Parties, stock and balances come across. Your accountant checks the totals.</p></li>
+    <li><h3>Your team learns</h3><p>Counter, floor and accounts each practise on their own screen.</p></li>
+    <li><h3>You go live</h3><p>You start on a fixed day with us beside you, and 24/7 support after.</p></li>
+  </ol>
+  <div class="head" style="margin-top:96px"><h2>How we work, week by week</h2><p class="lead">The same six steps in detail, for a project that takes the full 6 weeks.</p></div>
+  <ol class="track">
+    {%- for when, title, text, get in [
+      ("Week 1", "We visit your unit", "We sit at the counter, the press floor, dispatch and accounts, and watch a real job go through. We take copies of your job card, challan, bill and rate list.", "A written note of how each step works today, and what slows it down"),
+      ("Week 2", "We agree the plan", "You see sample screens and tell us what must come first. We fix what each person will do in the software, and by when.", "A plan with dates, approved by you"),
+      ("Weeks 3 and 4", "We set it up your way", "Your machines, parties, rates and print formats go in. Every few days you try it on a real job, and we change what does not feel right.", "Working software with your own job card, challan and bill"),
+      ("Week 5", "We bring your data across", "Party lists, rates, stock and opening balances come in from Excel and Tally. Your accountant checks the totals with us.", "Balances and stock that match your books"),
+      ("Week 6", "Your team learns, and you go live", "The counter makes job cards, the floor updates work and accounts makes bills, each on their own screen. Then you start on a fixed day, with us beside you.", "The first real job card, challan and bill from your own software"),
+      ("After that", "We stay with you", "Call or WhatsApp when something is stuck. As your work changes, we add the report, rate or screen you need.", "24/7 support, updates and daily backups")] %}
+    <li>
+      <p class="when">{{ when }}</p>
+      <div><h3>{{ title }}</h3><p>{{ text }}</p></div>
+      <p class="got"><b>You get</b>{{ get }}</p>
+    </li>
+    {%- endfor %}
+  </ol>
+</div></section>
+{% include "templates/includes/trilence_end.html" %}
+{% endblock %}

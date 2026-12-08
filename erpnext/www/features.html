@@ -1,0 +1,93 @@
+{% extends "templates/trilence_base.html" %}
+{% set page = "features" %}
+{% block title %}Features | Trilence Tech{% endblock %}
+{% block description %}Customised to your process, on any device, with AI-powered dashboards, AI search, WhatsApp alerts and Tally.{% endblock %}
+{% block canonical %}/features{% endblock %}
+{% block content %}
+<section class="top"><div class="wrap">
+  <h1>What you get with us</h1>
+  <p class="lead">Software that fits your business, helps you decide and goes wherever you go.</p>
+</div>
+<canvas id="ring" data-zoom=".56" data-start="9.8" aria-hidden="true"></canvas></section>
+<section class="sec"><div class="wrap" data-tabs>
+  <div class="tabs-row" role="tablist" aria-label="Feature categories">
+    <button role="tab" id="t-custom" data-hash="custom" aria-controls="p-custom">Fits your business</button>
+    <button role="tab" id="t-cloud" data-hash="cloud" aria-controls="p-cloud">Any device, any time</button>
+    <button role="tab" id="t-ai" data-hash="ai" aria-controls="p-ai">AI and reports</button>
+    <button role="tab" id="t-connect" data-hash="connect" aria-controls="p-connect">Connected</button>
+  </div>
+  <div role="tabpanel" id="p-custom" aria-labelledby="t-custom">
+    <div class="sol">
+      <div><h2>Customised to fit your business exactly</h2><p class="lead" style="margin-bottom:28px">This is our main aim. You should not have to change the way you work to suit the software, so we shape it around your own process.</p>
+        <div class="btns"><a class="btn btn-primary" href="/contact?about=plan&amp;plan=Customisation">Tell us your process</a></div></div>
+      <ul class="lines">
+        <li><h3>Your process</h3><p>Your steps, approvals and rates, in the order your team follows them.</p></li>
+        <li><h3>Your formats</h3><p>Job cards, challans, bills and reports the way you want to see them.</p></li>
+        <li><h3>Your special needs</h3><p>A screen, a report or a calculation that only your business uses? We build it.</p></li>
+      </ul>
+    </div>
+    <div class="tiles" style="margin-top:56px">
+      {%- set tiles = [
+        ("team", "The right view for each person", "Owner, manager, designer, accountant: each sees the work that is theirs.", ""),
+        ("branch", "Every firm and branch together", "Switch between billing firms and branches without separate software.", ""),
+        ("brand", "Your own branding", "Your logo and colours on what your customers see.", ""),
+        ("key", "Quick to use", "Keyboard shortcuts and simple screens for busy counters.", "")] %}
+      {% include "templates/includes/trilence_tiles.html" %}
+    </div>
+  </div>
+  <div role="tabpanel" id="p-cloud" aria-labelledby="t-cloud">
+    <div class="gets">
+      <div><h2>Device independent. Always on the cloud.</h2><p class="lead" style="margin-top:22px">Use any device, any time. Your software is deployed on the cloud, so your business is always within reach, at the unit, at home or on the road.</p></div>
+      {% include "templates/includes/trilence_devices.html" %}
+    </div>
+    <ul class="plain" style="margin-top:56px">
+      <li><h3>Fits every screen</h3><p>Phone, tablet, laptop or computer, Android or iPhone, Windows or Mac. All you need is a browser and the internet.</p></li>
+      <li><h3>Any time, anywhere</h3><p>Check a job or a payment late at night or from another city. Everyone sees the same live data.</p></li>
+      <li><h3>Switch as you go</h3><p>Start an order at your desk and follow it on your phone.</p></li>
+      <li><h3>Installs like an app</h3><p>On a phone, tablet or computer, from the browser. No app store needed.</p></li>
+      <li><h3>No server to look after</h3><p>Nothing to buy or maintain at your place. We take care of the updates.</p></li>
+      <li><h3>Safe and backed up</h3><p>Your own logins, with daily backups taken for you.</p></li>
+    </ul>
+  </div>
+  <div role="tabpanel" id="p-ai" aria-labelledby="t-ai">
+  <div class="gets">
+    <div>
+      <h2>AI-powered dashboards that help you grow</h2>
+      <p class="lead" style="margin-top:22px">See your whole business at a glance and decide quickly, with facts in front of you.</p>
+      <ul class="yes" style="margin:26px 0 32px"><li>Spot what is selling, and which clients bring the most work</li><li>Catch unbilled jobs and late deliveries before they cost you</li><li>Know where to act next to grow your business</li><li>Reports on what is pending, what is unbilled and which party brings the work, in Excel and PDF in one click</li></ul>
+      <div class="btns"><a class="btn btn-primary" href="/contact?about=demo">See it in a free demo</a></div>
+    </div>
+    <div class="prod-shot" style="background:#e3efff;margin:0">
+      <div class="ticket" style="min-height:0"><div class="ticket-top">Sales <small>Last 6 months</small></div><div class="ticket-body">
+        <div class="grow" aria-hidden="true"><i style="height:44%"></i><i style="height:52%"></i><i style="height:48%"></i><i style="height:66%"></i><i style="height:78%"></i><i style="height:100%"></i></div>
+        <dl class="kv"><div><dt>Delivered, not billed</dt><dd>3 jobs</dd></div><div><dt>Running late</dt><dd>1 job</dd></div></dl>
+        <p class="tip"><b>AI suggestion</b>Bill the 3 delivered jobs today and collect ₹86,400 sooner.</p>
+      </div></div>
+      <p class="sample" style="margin-top:16px;color:var(--body)">Sample dashboard with sample figures.</p>
+    </div>
+  </div>
+    <div class="gets" style="margin-top:var(--gap)">
+      <div>
+        <h2>Ask it like you would ask a person</h2>
+        <p class="lead" style="margin-top:22px">No menus to learn and no filters to set. Type or speak a question in plain words and the AI search brings up the right list.</p>
+      </div>
+      <div class="ai">
+        <div class="ai-q"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0a5ce2" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg><span id="ask">Jobs waiting for delivery this week</span></div>
+        <ul><li>Brochure, 5,000 copies <span>Tuesday</span></li><li>Letterhead, 2,000 copies <span>Wednesday</span></li><li>Catalogue, 1,000 copies <span>Friday</span></li></ul>
+      </div>
+    </div>
+  </div>
+  <div role="tabpanel" id="p-connect" aria-labelledby="t-connect">
+    <div class="head"><h2>Clients, accounts and tools, all connected</h2><p class="lead">Enter a thing once. Everyone who needs it has it.</p></div>
+    <div class="tiles">
+      {%- set tiles = [
+        ("chat", "WhatsApp alerts", "Clients get a message when their job moves, from your own business number.", ""),
+        ("client", "Your client checks for themselves", "Paper stock and job status on their own login, so your phone rings less.", ""),
+        ("bill", "GST billing and Tally", "Bills made from what was delivered, with GST, and passed on to Tally.", ""),
+        ("link", "Works with your tools", "Payment gateways, barcode scanners and the software you already use.", "")] %}
+      {% include "templates/includes/trilence_tiles.html" %}
+    </div>
+  </div>
+</div></section>
+{% include "templates/includes/trilence_end.html" %}
+{% endblock %}

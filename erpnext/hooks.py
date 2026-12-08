@@ -133,6 +133,7 @@ website_context = {
 website_redirects = [
     {"source": "/pricing-page", "target": "/pricing"},
     {"source": "/domains", "target": "/solutions"},
+    {"source": "/jobcard-login", "target": "/products"},
     {"source": "/solutions-cpy", "target": "/solutions"},
 ]
 

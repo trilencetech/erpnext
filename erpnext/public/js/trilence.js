@@ -11,13 +11,33 @@
     burger.setAttribute('aria-expanded', String(open));
     links.classList.toggle('open', open);
     document.documentElement.classList.toggle('menu-open', open);
+    if (!open) drop(null);
   }
+  /* drop-downs: open on hover with a mouse, on tap or Enter otherwise; one at a time */
+  var wide = matchMedia('(min-width: 961px)'), heads = $$('.grp > button', links), byMouse = false;
+  function drop(head) { heads.forEach(function (h) { h.setAttribute('aria-expanded', String(h === head)); }); }
+  heads.forEach(function (h) {
+    var box = h.parentNode;
+    box.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse' && wide.matches) drop(h); });
+    box.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && wide.matches) drop(null); });
+    box.addEventListener('focusout', function (e) { if (wide.matches && e.relatedTarget && !box.contains(e.relatedTarget)) drop(null); });
+    h.addEventListener('pointerdown', function (e) { byMouse = e.pointerType === 'mouse'; });
+    h.addEventListener('click', function (e) {
+      var keepOpen = byMouse && e.detail > 0 && wide.matches;
+      drop(keepOpen || h.getAttribute('aria-expanded') !== 'true' ? h : null);
+    });
+  });
+  document.addEventListener('pointerdown', function (e) { if (wide.matches && !e.target.closest('.grp')) drop(null); });
   burger.addEventListener('click', function () { menu(burger.getAttribute('aria-expanded') !== 'true'); });
   links.addEventListener('click', function (e) { if (e.target.closest('a')) menu(false); });
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && wide.matches) {
+      var open = heads.filter(function (h) { return h.getAttribute('aria-expanded') === 'true'; })[0];
+      if (open) { drop(null); open.focus(); }
+    }
     if (e.key === 'Escape' && links.classList.contains('open')) { menu(false); burger.focus(); }
   });
-  matchMedia('(min-width: 901px)').addEventListener('change', function () { menu(false); });
+  matchMedia('(min-width: 961px)').addEventListener('change', function () { menu(false); });
   function onScroll() { nav.classList.toggle('stuck', scrollY > 8); }
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();
@@ -153,11 +173,15 @@
     box.style.setProperty('--auto', auto + 'ms');
     function fromHash() {
       var i = tabs.findIndex(function (t) { return '#' + t.getAttribute('data-hash') === location.hash; });
-      if (i >= 0) { pick(i); box.scrollIntoView(); }
+      if (i >= 0) { pick(i); tabs[0].parentNode.scrollIntoView(); }
       return i >= 0;
     }
     if (!fromHash()) pick(0);
     addEventListener('hashchange', fromHash);
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest('a[href*="#"]');
+      if (a && a.href === location.href) fromHash();
+    });
     if (auto) {
       box.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { held = true; play(); } });
       box.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') { held = false; play(); } });
@@ -202,7 +226,7 @@
     }
     if (q.get('about') === 'plan') {
       var plan = q.get('plan') || '';
-      svc.value = /^erp/i.test(plan) ? 'ERP Implementation' : 'Custom Development';
+      svc.value = /^erp/i.test(plan) ? 'ERP Implementation' : /^support/i.test(plan) ? 'Support Services' : 'Custom Development';
       note.value = 'Please tell me more.\nInterested in: ' + plan + '\n';
     }
     var out = $('#formNote'), btn = $('button[type=submit]', form);

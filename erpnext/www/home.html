@@ -18,8 +18,39 @@
 </section>
 
 <div class="strip"><ul class="wrap">
-  <li>24/7 tech support</li><li>Tally ready</li><li>GST billing</li><li>WhatsApp alerts</li><li>Works on any phone</li>
+  <li>24/7 tech support</li><li>AI-powered dashboards</li><li>Tally ready</li><li>GST billing</li><li>WhatsApp alerts</li><li>On the cloud, any device</li>
 </ul></div>
+
+<section class="sec" aria-labelledby="fam-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="fam-h">Four products that know printing</h2>
+      <p class="lead">Each one is built for a different kind of printing unit. Choose the one that fits yours, and we customise it to your business process.</p>
+    </div>
+    <div class="fam">
+      <a href="/products#printflow" data-name="PrintFlow">
+        <h3><img src="/assets/erpnext/images/trilence/printflow.png" alt="" width="52" height="52">PrintFlow</h3>
+        <p>Create and schedule jobs, follow every process live, deliver with challans and bill in a click.</p>
+        <div class="art" aria-hidden="true">{% include "templates/includes/trilence_schedule.html" %}</div>
+      </a>
+      <a href="/products#bookprintflow" data-name="BookPrintFlow">
+        <h3><img src="/assets/erpnext/images/trilence/bookprintflow.png" alt="" width="52" height="52">BookPrintFlow</h3>
+        <p>For book printers: enquiry, quotation, printing, binding and delivery, with paper and roll stock.</p>
+        <div class="art books" aria-hidden="true"><i style="height:78%;background:#b3300a"></i><i style="height:94%;background:#f04a14"></i><i style="height:66%;background:#ff8a18"></i><i style="height:86%;background:#0a1a38"></i><i style="height:100%;background:#ffb01f"></i><i style="height:72%;background:#f04a14"></i><i style="height:90%;background:#b3300a"></i></div>
+      </a>
+      <a href="/products#plateflow" data-name="PlateFlow">
+        <h3><img src="/assets/erpnext/images/trilence/plateflow.png" alt="" width="52" height="52">PlateFlow</h3>
+        <p>For plate makers: orders, challans and party bills, with stock by size for every branch.</p>
+        <div class="art" aria-hidden="true"><table class="grid-stock"><tr><th></th><th>Ahmedabad</th><th>Surat</th></tr><tr><th>560 × 670</th><td>420</td><td>185</td></tr><tr><th>605 × 745</th><td class="low">12</td><td>240</td></tr><tr><th>770 × 1030</th><td>96</td><td>130</td></tr></table></div>
+      </a>
+      <a href="/products#postpressflow" data-name="PostPressFlow">
+        <h3><img src="/assets/erpnext/images/trilence/postpressflow.png" alt="" width="52" height="52">PostPressFlow</h3>
+        <p>For finishing houses: lamination, cutting, binding and more, tracked from receiving the job to billing it.</p>
+        <div class="art steps-art" aria-hidden="true"><span class="on">Received</span><span class="on">Lamination</span><span class="on">Spot UV</span><span>Cutting</span><span>Binding</span><span>Delivery</span></div>
+      </a>
+    </div>
+  </div>
+</section>
 
 <section class="night sec" aria-labelledby="job-h">
   <div class="wrap">
@@ -88,102 +119,43 @@
   </div>
 </section>
 
-<section class="sec" aria-labelledby="fam-h">
+<section class="sec mist" aria-labelledby="get-h">
   <div class="wrap">
-    <div class="head">
-      <h2 id="fam-h">Four products that know the trade</h2>
-      <p class="lead">Take the one that fits your shop, or run them together.</p>
+    <div class="head"><h2 id="get-h">Powerful features, on every device</h2></div>
+    <div class="tiles">
+      <a class="tile big" href="/features#cloud">
+        <h3>Device independent</h3>
+        <p>Phone, tablet, laptop or computer: one software that fits them all.</p>
+        {% include "templates/includes/trilence_devices.html" %}
+      </a>
+      {%- set tiles = [
+        ("fit", "Fully customisable", "Shaped exactly around your business process.", "/features#custom"),
+        ("chart", "AI dashboards", "See it all at a glance and decide quickly.", "/features#ai"),
+        ("mic", "AI search", "Ask in plain words, typed or spoken.", "/features#ai"),
+        ("cloud", "On the cloud", "Any time, anywhere, with no server to look after.", "/features#cloud"),
+        ("chat", "WhatsApp alerts", "Clients hear from you before they call.", "/features#connect"),
+        ("team", "Role-wise access", "Each person sees the work that is theirs.", "/features#custom"),
+        ("branch", "Many firms and branches", "Run all of them from one login.", "/features#custom"),
+        ("bill", "GST billing and Tally", "Bills pass on to Tally, never typed twice.", "/features#connect")] %}
+      {% include "templates/includes/trilence_tiles.html" %}
     </div>
-    <div class="fam">
-      <a href="/products#printflow" data-name="PrintFlow">
-        <h3><img src="/assets/erpnext/images/trilence/printflow.png" alt="" width="52" height="52">PrintFlow</h3>
-        <p>Create and schedule jobs, follow every process live, deliver with challans and bill in a click.</p>
-        <div class="art gantt" aria-hidden="true">
-          <div>Machine 1<span><i style="left:1.5%;width:34%"></i><i class="y" style="left:37%;width:21%"></i><i class="s" style="left:60%;width:30%"></i></span></div>
-          <div>Machine 2<span><i class="g" style="left:8%;width:26%"></i><i style="left:36%;width:40%"></i></span></div>
-          <div>Cutting<span><i class="s" style="left:24%;width:20%"></i><i class="g" style="left:62%;width:18%"></i></span></div>
-        </div>
-      </a>
-      <a href="/products#bookprintflow" data-name="BookPrintFlow">
-        <h3><img src="/assets/erpnext/images/trilence/bookprintflow.png" alt="" width="52" height="52">BookPrintFlow</h3>
-        <p>For book printers: enquiry, quotation, printing, binding and delivery, with paper and roll stock.</p>
-        <div class="art books" aria-hidden="true"><i style="height:78%;background:#b3300a"></i><i style="height:94%;background:#f04a14"></i><i style="height:66%;background:#ff8a18"></i><i style="height:86%;background:#0a1a38"></i><i style="height:100%;background:#ffb01f"></i><i style="height:72%;background:#f04a14"></i><i style="height:90%;background:#b3300a"></i></div>
-      </a>
-      <a href="/products#plateflow" data-name="PlateFlow">
-        <h3><img src="/assets/erpnext/images/trilence/plateflow.png" alt="" width="52" height="52">PlateFlow</h3>
-        <p>For plate makers: orders, challans and party bills, with stock by size for every branch.</p>
-        <div class="art" aria-hidden="true"><table class="grid-stock"><tr><th></th><th>Branch A</th><th>Branch B</th></tr><tr><th>560 × 670</th><td>420</td><td>185</td></tr><tr><th>605 × 745</th><td class="low">12</td><td>240</td></tr><tr><th>770 × 1030</th><td>96</td><td>130</td></tr></table></div>
-      </a>
-      <a href="/products#postpressflow" data-name="PostPressFlow">
-        <h3><img src="/assets/erpnext/images/trilence/postpressflow.png" alt="" width="52" height="52">PostPressFlow</h3>
-        <p>For finishing houses: lamination, cutting, binding and more, tracked from receiving the job to billing it.</p>
-        <div class="art steps-art" aria-hidden="true"><span class="on">Received</span><span class="on">Lamination</span><span class="on">Spot UV</span><span>Cutting</span><span>Binding</span><span>Delivery</span></div>
-      </a>
-    </div>
-  </div>
-</section>
-
-<section class="sec mist" aria-labelledby="ai-h">
-  <div class="wrap">
-    <div class="gets">
-      <div>
-        <h2 id="ai-h">Ask it like you would ask a person</h2>
-        <p class="lead" style="margin-top:22px">No menus to learn and no filters to set. Type or speak a question in plain words and the AI search brings up the right list.</p>
-      </div>
-      <div class="ai">
-        <div class="ai-q"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0a5ce2" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg><span id="ask">Jobs waiting for delivery this week</span></div>
-        <ul><li>Brochure, 5,000 copies <span>Tuesday</span></li><li>Letterhead, 2,000 copies <span>Wednesday</span></li><li>Catalogue, 1,000 copies <span>Friday</span></li></ul>
-      </div>
-    </div>
-    <ul class="plain" style="margin-top:var(--gap)">
-      <li><h3>Your client checks for themselves</h3><p>Paper stock and job status on their own login, so your phone rings less.</p></li>
-      <li><h3>Every firm and branch together</h3><p>Switch between billing firms and branches without separate software.</p></li>
-      <li><h3>The right view for each person</h3><p>Owner, manager, designer, accountant: each sees the work that is theirs.</p></li>
-      <li><h3>Installs like an app</h3><p>On a phone, tablet or computer, from the browser. No app store needed.</p></li>
-      <li><h3>Reports you can act on</h3><p>What is pending, what is unbilled and which party brings the work. Excel and PDF in one click.</p></li>
-      <li><h3>Shaped to your process</h3><p>If your shop does a step differently, we change the software and not your shop.</p></li>
-    </ul>
+    <div class="btns" style="margin-top:36px"><a class="btn btn-line" href="/features">See all features</a></div>
   </div>
 </section>
 
 <section class="sec" aria-labelledby="ind-h">
   <div class="wrap">
-    <div class="head">
-      <h2 id="ind-h">Not a printer? We build for you too.</h2>
-      <p class="lead">The same team sets up ERP and writes custom software for other trades.</p>
+    <div class="head"><h2 id="ind-h">Not a printer? We build for you too.</h2><p class="lead">The same team sets up ERP and writes custom software for other industries.</p></div>
+    <div class="two">
+      <div class="card"><h3 class="step-h">Industries</h3><div class="trades"><a href="/solutions#trading">Trading</a><a href="/solutions#healthcare">Healthcare</a><a href="/solutions#retail">Retail and e-commerce</a><a href="/solutions#education">Education</a><a href="/solutions#more">More industries</a></div></div>
+      <div class="card"><h3 class="step-h">Services</h3><div class="trades"><a href="/services#erp">ERP implementation</a><a href="/services#development">Custom development</a><a href="/services#integration">Integration</a><a href="/services#support">24/7 support</a><a href="/services#process">How we work</a></div></div>
     </div>
-    <div class="ind">
-      {%- for key, name, text in [
-        ("trading", "Trading", "Purchase, sales, GST invoices, e-way bills and accounts in one place."),
-        ("healthcare", "Healthcare", "Patients, appointments and billing for clinics, hospitals and AYUSH practitioners."),
-        ("retail", "Retail and e-commerce", "Barcode billing, stock across stores and loyalty programmes."),
-        ("education", "Education", "Courses, students and progress for schools and training teams.")] %}
-      <a href="/solutions#{{ key }}"><h3>{{ name }}</h3><p>{{ text }}</p><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a>
-      {%- endfor %}
-    </div>
-  </div>
-</section>
-
-<section class="sec mist" aria-labelledby="why-h">
-  <div class="wrap">
-    <div class="head"><h2 id="why-h">Why choose Trilence Tech?</h2></div>
-    <ul class="plain">
-      <li><h3>Proven track record</h3><p>Multiple successful implementations across diverse industries, with happy clients to show for it.</p></li>
-      <li><h3>Expert team</h3><p>Certified ERP consultants with 5+ years of experience in ERP implementation and customisation.</p></li>
-      <li><h3>Fast deployment</h3><p>Live in 4 to 6 weeks on average, with minimal disruption to your operations.</p></li>
-      <li><h3>Cost-effective</h3><p>Transparent pricing with no hidden costs, and the best ROI in the market for ERP.</p></li>
-      <li><h3>Training and 24/7 support</h3><p>Comprehensive training, and a dedicated team available round the clock for any issue.</p></li>
-      <li><h3>Data migration</h3><p>Your existing data moved to ERP with zero downtime.</p></li>
-      <li><h3>ERP implementation</h3><p>Complete setup, customisation and deployment, tailored to your processes.</p></li>
-      <li><h3>Custom development</h3><p>Modules and features for your industry: manufacturing, printing, retail, services and more.</p></li>
-      <li><h3>Integration services</h3><p>ERP connected with your existing tools, payment gateways and third-party services.</p></li>
-    </ul>
   </div>
 </section>
 
 {% if show_sample_quote -%}
 {#- Sample only, shown in developer mode (see home.py). Replace with a real client's words, then drop the if. #}
-<section class="sec" aria-label="What clients say">
+<section class="sec" style="padding-top:0" aria-label="What clients say">
   <figure class="wrap quote">
     <blockquote class="say">“The client’s own words go here: what was hard before, and what is easier now.”</blockquote>
     <figcaption><b>Client name</b><span>Role, company, city</span><span class="tag o">Sample, not shown on the live site</span></figcaption>
@@ -191,16 +163,5 @@
 </section>
 {%- endif %}
 
-<section class="sec"{% if show_sample_quote %} style="padding-top:0"{% endif %} aria-labelledby="how-h">
-  <div class="wrap">
-    <div class="head"><h2 id="how-h">From first call to going live</h2></div>
-    <ol class="how">
-      <li><h3>We watch how you work</h3><p>We sit with your team and note each step, including the ones kept in registers.</p></li>
-      <li><h3>We fit the software</h3><p>Your rates, formats, parties and approvals go in. You try it as it takes shape.</p></li>
-      <li><h3>We move you across</h3><p>Old data comes over and every user is trained on their own screen.</p></li>
-      <li><h3>We stay</h3><p>Questions answered and changes made, long after the first day.</p></li>
-    </ol>
-  </div>
-</section>
 {% include "templates/includes/trilence_end.html" %}
 {% endblock %}

@@ -1,30 +1,31 @@
 {% extends "templates/trilence_base.html" %}
 {% set page = "solutions" %}
-{% block title %}ERP and custom software by industry | Trilence Tech{% endblock %}
-{% block description %}ERP implementation and custom software for printing, trading, healthcare, retail and education, with data migration, integrations, training and support.{% endblock %}
+{% block title %}Industries we serve | Trilence Tech{% endblock %}
+{% block description %}ERP and custom software for printing, trading, healthcare, retail, education, manufacturing and more.{% endblock %}
 {% block canonical %}/solutions{% endblock %}
 {% block content %}
 {%- set inds = [
  ("printing", "Printing", "From the press floor to the accounts desk", "End-to-end print workflows for printers and publishers: content and prepress, job scheduling, production tracking, delivery and billing. No manual bottlenecks.",
   [("Automated print flow", "Job routing, prepress checks and print queues run on their own, for faster turnaround and fewer errors."), ("Multi-channel publishing", "Publish across print, digital and web from a single platform."), ("Real-time production tracking", "Every job from order intake to final delivery, with live dashboards and alerts."), ("Paper, plates and billing", "Stock by party, size and branch. Bills made from deliveries and passed on to Tally.")]),
  ("trading", "Trading", "Buy, stock, sell and stay GST-ready", "Built for Indian markets: procurement and sales, GST-compliant accounting, e-way bills and every branch in one system.",
-  [("GST and e-way bills", "CGST, SGST and IGST worked out for you, with GST invoices, file-ready reports and GSTR summaries. E-way bills come straight from sales and purchase orders, in sync with the NIC portal."), ("Accounting and finance", "Double-entry books, ledgers, profit and loss, balance sheet and cash flow, fully India-compliant."), ("Orders, vendors and suppliers", "From RFQ and purchase order to sales order, delivery note and invoice. Supplier profiles, payables, agreements and vendor performance are kept together.")]),
+  [("GST and e-way bills", "CGST, SGST and IGST worked out for you, with GST invoices, file-ready reports and GSTR summaries. E-way bills come straight from sales and purchase orders, in sync with the NIC portal."), ("Accounting and finance", "Double-entry books, ledgers, profit and loss, balance sheet and cash flow, fully India-compliant."), ("Orders, vendors and suppliers", "From RFQ and purchase order to sales order, delivery note and invoice. Supplier profiles, payables, agreements and vendor performance are kept together."), ("Distribution and supply chain", "Procurement, order management and supply chain optimisation for distributors.")]),
  ("healthcare", "Healthcare", "Less time on paperwork, more with patients", "For hospitals, clinics and AYUSH providers. Allopathic, Ayurvedic, Homeopathic, Unani and Siddha workflows in one system.",
-  [("Patient management", "Records, appointments and billing in one HIPAA-compliant platform designed for clinical efficiency."), ("Clinical analytics and wellness portal", "Patient progress, diet and lifestyle recommendations, and clinical outcomes, for modern and traditional care."), ("Multi-system practice management", "Allopathy, Ayurveda, Homeopathy, Unani, Siddha and Yoga practitioners on one platform.")]),
- ("retail", "Retail", "Every store and shelf in view", "For retail brands and online stores: unified commerce, AI-driven personalisation, inventory intelligence and smart POS.",
-  [("Smart POS", "All your stores on one POS system, with barcode scanning."), ("Smart inventory", "No stockouts and no overstock, with AI demand forecasting and real-time inventory sync."), ("Customer analytics and loyalty", "Understand purchase behaviour, run loyalty programmes and bring customers back.")]),
+  [("Patient management", "Records, appointments and billing in one HIPAA-compliant platform designed for clinical efficiency."), ("Clinical analytics and wellness portal", "Patient progress, diet and lifestyle recommendations, and clinical outcomes, for modern and traditional care."), ("Multi-system practice management", "Allopathy, Ayurveda, Homeopathy, Unani, Siddha and Yoga practitioners on one platform."), ("Hospital and pharmacy", "Hospital information systems and pharmacy management beside records and billing.")]),
+ ("retail", "Retail and e-commerce", "Every store and shelf in view", "For retail brands and online stores: unified commerce, AI-driven personalisation, inventory intelligence and smart POS.",
+  [("Smart POS", "All your stores on one POS system, with barcode scanning."), ("Smart inventory", "No stockouts and no overstock, with AI demand forecasting and real-time inventory sync."), ("Customer analytics and loyalty", "Understand purchase behaviour, run loyalty programmes and bring customers back."), ("E-commerce", "Order tracking, customer management and seamless links with online platforms.")]),
  ("education", "Education", "Learning that people finish", "Accessible, engaging and measurable learning for schools, universities, corporate training teams and ed-tech startups.",
-  [("Learning management system", "Deliver, track and manage online courses and training programmes as you grow."), ("Adaptive learning", "AI shapes each learning path, adjusting difficulty and format to the learner’s pace and style."), ("Student and performance analytics", "Real-time dashboards on engagement, progress and learning outcomes.")])] -%}
+  [("Learning management system", "Deliver, track and manage online courses and training programmes as you grow."), ("Adaptive learning", "AI shapes each learning path, adjusting difficulty and format to the learner’s pace and style."), ("Student and performance analytics", "Real-time dashboards on engagement, progress and learning outcomes."), ("Admissions and fees", "Student admissions, course scheduling and fee management.")])] -%}
 <section class="top"><div class="wrap">
-  <h1>Software that fits the trade</h1>
-  <p class="lead">A printer and a clinic should not be handed the same screens. We start with how your trade works and build from there.</p>
+  <h1>Smart solutions for every industry</h1>
+  <p class="lead">From printing and trading to healthcare, retail and education, we deliver ERP and custom software built around the way your business works.</p>
 </div>
 <canvas id="ring" data-zoom=".56" data-start="13.1" aria-hidden="true"></canvas></section>
 <section class="sec"><div class="wrap" data-tabs>
   <div class="tabs-row" role="tablist" aria-label="Industries">
-    {%- for key, name, t, d, f in inds %}
-    <button role="tab" id="st-{{ key }}" data-hash="{{ key }}" aria-controls="sp-{{ key }}">{{ name }}</button>
+    {%- for item in inds %}
+    <button role="tab" id="st-{{ item[0] }}" data-hash="{{ item[0] }}" aria-controls="sp-{{ item[0] }}">{{ item[1] }}</button>
     {%- endfor %}
+    <button role="tab" id="st-more" data-hash="more" aria-controls="sp-more">More industries</button>
   </div>
   {%- for key, name, t, d, f in inds %}
   <div class="sol" role="tabpanel" id="sp-{{ key }}" aria-labelledby="st-{{ key }}">
@@ -33,65 +34,20 @@
     <ul class="lines">{% for a, b in f %}<li><h3>{{ a }}</h3><p>{{ b }}</p></li>{% endfor %}</ul>
   </div>
   {%- endfor %}
-</div></section>
-<section class="sec mist" id="industries"><div class="wrap">
-  <div class="head"><h2>Twelve industries, one team</h2><p class="lead">ERP configured for the sector you are in.</p></div>
-  <dl class="sectors">
-    {%- for n, d in [
-      ("Manufacturing", "Production planning, BOM management, shop floor control, quality inspection and inventory tracking."),
-      ("Trading and distribution", "Procurement, order management and supply chain optimisation for distributors."),
-      ("Retail and POS", "POS systems, inventory, customer loyalty programmes and multi-store support."),
-      ("Engineering and construction", "Project management, resource allocation, budgeting and subcontractor handling."),
-      ("E-commerce", "Order tracking, customer management and seamless links with online platforms."),
-      ("Education", "Student admissions, course scheduling, fee management and learning management."),
-      ("Healthcare", "Patient records, hospital information systems, billing and pharmacy management."),
-      ("Professional services", "Project tracking, billing, timesheets and client collaboration tools."),
-      ("Financial services", "Accounting, portfolio management, compliance and advanced reporting."),
-      ("Agriculture", "Farm management, crop planning and agri-supply chain."),
-      ("Non-profit", "Donor management, fundraising campaigns and volunteer tracking."),
-      ("Hospitality", "Hotel bookings, restaurant POS, inventory and staff scheduling.")] %}
-    <div><dt>{{ n }}</dt><dd>{{ d }}</dd></div>
-    {%- endfor %}
-  </dl>
-</div></section>
-
-<section class="sec" id="erp"><div class="wrap sol">
-  <div><h2>ERP implementation</h2><p class="lead">Complete, end to end, from planning to go-live. We handle everything so you can focus on running your business.</p>
-    <ul class="yes" style="margin:26px 0 32px"><li>Requirements analysis and business process mapping</li><li>ERP installation and configuration</li><li>Module customisation and workflow setup</li><li>Data migration from existing systems</li><li>User training and documentation</li><li>Go-live support and post-implementation assistance</li></ul>
-    <div class="btns"><a class="btn btn-primary" href="/contact?about=plan&amp;plan=ERP%20implementation">Request an implementation quote</a></div></div>
-  <div class="ticket" style="background:var(--mist);min-height:0"><div class="ticket-top">Implementation timeline</div><div class="ticket-body">
-    <dl class="kv"><div><dt>Discovery and planning</dt><dd>1 to 2 weeks</dd></div><div><dt>Configuration and customisation</dt><dd>2 to 3 weeks</dd></div><div><dt>Data migration and testing</dt><dd>1 week</dd></div><div><dt>Training and go-live</dt><dd>1 week</dd></div><div class="sum"><dt>On average</dt><dd>4 to 6 weeks</dd></div></dl>
-  </div></div>
-</div></section>
-
-<section class="sec night" id="development"><div class="wrap">
-  <div class="sol">
-    <div><h2>Custom development</h2><p class="lead" style="margin-bottom:28px">Modules, features and integrations designed for what only your business does.</p>
-      <div class="btns"><a class="btn btn-white" href="/contact?about=plan&amp;plan=Custom%20development">Discuss your project</a></div></div>
-    <ul class="yes two-col"><li>Custom DocTypes and forms</li><li>Automated workflows and scripts</li><li>Custom reports and dashboards</li><li>Third-party API integrations</li><li>Payment gateway integration</li><li>Mobile app development</li><li>Customer and vendor portals</li><li>Email and WhatsApp automation</li></ul>
+  <div role="tabpanel" id="sp-more" aria-labelledby="st-more">
+    <div class="head"><h2>Multiple industries, one team</h2><p class="lead">We support businesses across many industries, with ERP configured for yours.</p></div>
+    <dl class="sectors">
+      <div><dt>Manufacturing</dt><dd>Production planning, BOM management, shop floor control, quality inspection and inventory tracking.</dd></div>
+      <div><dt>Engineering and construction</dt><dd>Project management, resource allocation, budgeting and subcontractor handling.</dd></div>
+      <div><dt>Professional services</dt><dd>Project tracking, billing, timesheets and client collaboration tools.</dd></div>
+      <div><dt>Financial services</dt><dd>Accounting, portfolio management, compliance and advanced reporting.</dd></div>
+      <div><dt>Agriculture</dt><dd>Farm management, crop planning and agri-supply chain.</dd></div>
+      <div><dt>Hospitality</dt><dd>Hotel bookings, restaurant POS, inventory and staff scheduling.</dd></div>
+      <div><dt>Non-profit</dt><dd>Donor management, fundraising campaigns and volunteer tracking.</dd></div>
+      <div><dt>Yours not listed?</dt><dd>Tell us what you do. We build around how you work.</dd></div>
+    </dl>
+    <div class="btns" style="margin-top:32px"><a class="btn btn-primary" href="/contact">Talk to us</a></div>
   </div>
-  <ul class="plain" style="margin-top:72px">
-    <li><h3>PrintFlow Job Card</h3><p>Job management for printing companies, with a customer portal and WhatsApp.</p></li>
-    <li><h3>E-commerce integration</h3><p>ERP in sync with Shopify, WooCommerce and Magento for inventory and orders.</p></li>
-    <li><h3>Manufacturing MES</h3><p>A custom manufacturing execution system with real-time production tracking and quality control.</p></li>
-  </ul>
-</div></section>
-
-<section class="sec"><div class="wrap">
-  <div class="head"><h2>Our implementation process</h2><p class="lead">A proven method, in six steps.</p></div>
-  <ol class="how six">
-    <li><h3>Discovery</h3><p>Understand your business processes, pain points and requirements.</p></li>
-    <li><h3>Planning</h3><p>A detailed project plan with timelines and milestones.</p></li>
-    <li><h3>Configuration</h3><p>Set up and customise the ERP to match your workflows.</p></li>
-    <li><h3>Migration</h3><p>Your existing data imported, validated and cleaned up.</p></li>
-    <li><h3>Training</h3><p>Comprehensive training for all users and administrators.</p></li>
-    <li><h3>Go-live</h3><p>Launch, with dedicated support during the transition.</p></li>
-  </ol>
-</div></section>
-
-<section class="sec mist" id="support"><div class="wrap sol">
-  <div><h2>24/7 support</h2><p class="lead">Continuous support, so your ERP runs smoothly and grows with your business.</p></div>
-  <ul class="yes two-col" style="color:inherit"><li>Phone, email and WhatsApp support</li><li>Bug fixes and issue resolution</li><li>Regular system updates</li><li>Daily backups and monitoring</li><li>Performance optimisation</li><li>Ongoing user training</li></ul>
 </div></section>
 {% include "templates/includes/trilence_end.html" %}
 {% endblock %}

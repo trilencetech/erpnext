@@ -1,23 +1,27 @@
 {% extends "templates/trilence_base.html" %}
 {% set page = "products" %}
 {% block title %}Printing software: PrintFlow, BookPrintFlow, PlateFlow, PostPressFlow | Trilence Tech{% endblock %}
-{% block description %}Four products for the printing trade: job and press management, book printing, plate making and post-press finishing, with challans, billing and stock.{% endblock %}
+{% block description %}Four fully customisable products for the printing industry: job and press management, book printing, plate making and post-press finishing, with challans, billing and stock.{% endblock %}
 {% block canonical %}/products{% endblock %}
 {% block content %}
 <section class="top"><div class="wrap">
   <h1>The whole printing industry, covered</h1>
-  <p class="lead">From quotation, plates and paper to printing, binding, finishing, delivery and billing, every function of your business runs on one connected family of products.</p>
+  <p class="lead">From quotation, plates and paper to printing, binding, finishing, delivery and billing, we have a product built for your kind of printing unit.</p>
 </div>
 <canvas id="ring" data-zoom=".56" data-start="0" aria-hidden="true"></canvas></section>
-<div class="wrap">
+<div class="wrap" data-tabs style="padding-top:var(--gap)">
 {%- set items = [
- ("printflow", "PrintFlow", "For offset and commercial printers", "Your whole press floor, from the moment a job comes in until the bill goes out.", "#e3efff",
+ ("printflow", "PrintFlow", "For offset and commercial printers", "Your whole press floor, from the moment a job comes in until the bill goes out. Designed by printing industry experts, it removes paperwork, reduces errors and keeps customers informed.", "#e3efff",
   [("Job cards", "Every detail of a job on one page: paper, colours, sizes, process and delivery date."),
    ("Daily schedule", "See what is on which machine. Urgent jobs are flagged for everybody."),
    ("Party paper stock", "Paper your clients leave with you, counted in and out, with a login for them to check it."),
    ("Rates by slab", "Printing and lamination rates for each party, picked up by the bill on its own."),
    ("Billing and Tally", "Bill from delivered jobs, for any of your firms, and pass it on to Tally."),
-   ("Salary book", "Work done, advances and payments for every worker.")]),
+   ("Salary book", "Work done, advances and payments for every worker."),
+   ("Real-time job tracking", "Every job from order receipt to delivery, with visual status, at any moment."),
+   ("Custom job numbering", "Automatic numbers with the customer’s abbreviation, such as GRP-0001-FEB-2026."),
+   ("Workflow automation", "Status updates, notifications and approvals that follow your rules."),
+   ("Reports and analytics", "Job status, delivery performance, customer activity and business metrics.")]),
  ("bookprintflow", "BookPrintFlow", "For book printers and publishers", "Books have covers, text, forms and binding. This keeps all of it in one job.", "#ffecdd",
   [("Online quotation", "Customers ask for a quote themselves. You get an alert at once."),
    ("Costing that adds up", "Paper, printing, lamination and binding worked out line by line."),
@@ -39,8 +43,14 @@
    ("Minimum charges", "Applied where they should be, and shown on the bill."),
    ("Party bills", "Many jobs on a single bill, ready in a few clicks."),
    ("On any phone", "The floor updates work as it happens.")])] -%}
+<div class="head"><h2>Fully customisable products, based on your needs</h2><p class="lead">Pick the product closest to your work. We add, change or remove what you need until it fits. <a href="/features#custom">See how we customise</a></p></div>
+<div class="tabs-row" role="tablist" aria-label="Products">
+{%- for item in items %}
+<button role="tab" id="dt-{{ item[0] }}" data-hash="{{ item[0] }}" aria-controls="dp-{{ item[0] }}">{{ item[1] }}</button>
+{%- endfor %}
+</div>
 {%- for key, name, who, text, tint, feats in items %}
-<section class="prod" id="{{ key }}">
+<section class="prod" role="tabpanel" id="dp-{{ key }}" aria-labelledby="dt-{{ key }}">
   <div class="prod-l">
     <img src="/assets/erpnext/images/trilence/{{ key }}.png" alt="" width="72" height="72" style="background:{{ tint }}">
     <h2>{{ name }}</h2>
@@ -50,46 +60,46 @@
   <div>
     <div class="prod-shot" style="background:{{ tint }}" aria-hidden="true">
       {%- if key == "printflow" %}
-      <div class="gantt"><div>Machine 1<span><i style="left:1.5%;width:34%"></i><i class="y" style="left:37%;width:21%"></i><i class="s" style="left:60%;width:30%"></i></span></div><div>Machine 2<span><i class="g" style="left:8%;width:26%"></i><i style="left:36%;width:40%"></i></span></div><div>Cutting<span><i class="s" style="left:24%;width:20%"></i><i class="g" style="left:62%;width:18%"></i></span></div><div>Delivery<span><i class="y" style="left:46%;width:14%"></i><i style="left:82%;width:14%"></i></span></div></div>
+      {% include "templates/includes/trilence_schedule.html" %}
       {%- elif key == "bookprintflow" %}
-      <div class="ticket" style="min-height:0"><div class="ticket-top">Quotation <small>1,000 books, 240 pages</small></div><div class="ticket-body"><dl class="kv"><div><dt>Inside pages</dt><dd>₹58,400</dd></div><div><dt>Cover and lamination</dt><dd>₹11,200</dd></div><div><dt>Perfect binding</dt><dd>₹9,000</dd></div><div class="sum"><dt>Per book</dt><dd>₹78.60</dd></div></dl></div></div>
+      <div class="ticket" style="min-height:0"><div class="ticket-top">Class 8 Science textbook <small>1,000 copies, 240 pages</small></div><div class="ticket-body"><dl class="kv"><div><dt>Inside pages, 70 gsm maplitho</dt><dd>₹58,400</dd></div><div><dt>Cover, 300 gsm, matt lamination</dt><dd>₹11,200</dd></div><div><dt>Perfect binding</dt><dd>₹9,000</dd></div><div class="sum"><dt>Per book</dt><dd>₹78.60</dd></div></dl></div></div>
       {%- elif key == "plateflow" %}
-      <table class="grid-stock"><tr><th></th><th>Branch A</th><th>Branch B</th><th>Branch C</th></tr><tr><th>560 × 670</th><td>420</td><td>185</td><td>96</td></tr><tr><th>605 × 745</th><td class="low">12</td><td>240</td><td>150</td></tr><tr><th>770 × 1030</th><td>96</td><td>130</td><td class="low">8</td></tr></table>
+      <table class="grid-stock"><tr><th></th><th>Ahmedabad</th><th>Surat</th><th>Rajkot</th></tr><tr><th>560 × 670</th><td>420</td><td>185</td><td>96</td></tr><tr><th>605 × 745</th><td class="low">12</td><td>240</td><td>150</td></tr><tr><th>770 × 1030</th><td>96</td><td>130</td><td class="low">8</td></tr></table>
       {%- else %}
-      <div class="ticket" style="min-height:0"><div class="ticket-top">Job charges <small>Catalogue, 2,000 copies</small></div><div class="ticket-body"><dl class="kv"><div><dt>Gloss lamination</dt><dd>₹3,600</dd></div><div><dt>Spot UV, ₹1.20 × 2,000</dt><dd>₹2,400</dd></div><div><dt>Cutting, minimum charge</dt><dd>₹400</dd></div><div class="sum"><dt>Total</dt><dd>₹6,400</dd></div></dl></div></div>
+      <div class="ticket" style="min-height:0"><div class="ticket-top">Jewellery catalogue <small>2,000 copies</small></div><div class="ticket-body"><dl class="kv"><div><dt>Gloss lamination</dt><dd>₹3,600</dd></div><div><dt>Spot UV, ₹1.20 × 2,000</dt><dd>₹2,400</dd></div><div><dt>Cutting, minimum charge</dt><dd>₹400</dd></div><div class="sum"><dt>Total</dt><dd>₹6,400</dd></div></dl></div></div>
       {%- endif %}
     </div>
     <div class="feat">{% for t, d in feats %}<div><h3>{{ t }}</h3><p>{{ d }}</p></div>{% endfor %}</div>
   </div>
+  {%- if key == "printflow" %}
+  <div class="wide">
+    <div class="two">
+  <div class="card">
+    <h2 class="dash-h">Your day at a glance</h2>
+    <dl class="nums dash"><div><dt>active jobs</dt><dd>15</dd></div><div><dt>overdue</dt><dd>3</dd></div></dl>
+    <ul class="ticks"><li>GRP-0001-FEB-2026 <span class="tag b">Printing</span></li><li>GRP-0002-FEB-2026 <span class="tag o">Plate making</span></li><li>GRP-0003-FEB-2026 <span class="tag o">Received</span></li><li>GRP-0004-FEB-2026 <span class="tag">Delivered</span></li></ul>
+    <p class="sample" style="margin-top:14px;color:var(--body)">Sample job dashboard.</p>
+  </div>
+  <div class="card">
+    <h2 class="dash-h">Your customer’s view</h2>
+    <ul class="ticks" style="margin:14px 0 18px"><li>Order received <span class="tag">Done</span></li><li>Plate making <span class="tag">Done</span></li><li>Printing <span class="tag b">In progress</span></li><li>Delivery <span class="tag o">Waiting</span></li></ul>
+    <div class="chat">Your job GRP-0001-FEB-2026 is now printing.<small>Sent on WhatsApp</small></div>
+    <p class="sample" style="margin-top:14px;color:var(--body)">Sample customer portal and alert.</p>
+  </div>
+    </div>
+    <h3 class="step-h">How PrintFlow works</h3>
+    <ol class="how">
+      <li><h3>Create job</h3><p>The customer emails an order, or you create the job with all its details.</p></li>
+      <li><h3>Track progress</h3><p>Update the status as the job moves through production.</p></li>
+      <li><h3>Auto notify</h3><p>The customer gets a WhatsApp message on each change.</p></li>
+      <li><h3>Deliver</h3><p>Mark it delivered and the customer receives confirmation.</p></li>
+    </ol>
+  </div>
+  {%- endif %}
 </section>
 {%- endfor %}
-<p class="sample" style="color:var(--body);padding-bottom:56px">Figures shown on the screens are samples.</p>
+<p class="sample" style="color:var(--body)">Figures shown on the screens are samples.</p>
+<p class="under" style="padding-bottom:56px">Customisation, AI dashboards, cloud access and more: <a href="/features">see all features</a></p>
 </div>
-<section class="sec mist" id="features"><div class="wrap">
-  <div class="sol"><div><h2>PrintFlow Job Card, in full</h2></div>
-    <p class="lead">Track orders, manage production and keep customers informed, all in one place. Built on ERP and designed by printing industry experts, it removes paperwork, reduces errors and keeps customers happy.</p></div>
-  <ul class="plain" style="margin-top:64px">
-    <li><h3>Real-time job tracking</h3><p>Every job from order receipt to delivery, with visual status, so you know what is happening at any moment.</p></li>
-    <li><h3>Custom job numbering</h3><p>Automatic numbers with the customer’s abbreviation, such as GRP-0001-FEB-2026.</p></li>
-    <li><h3>Customer portal</h3><p>Customers track their jobs online 24/7. Fewer calls and more transparency.</p></li>
-    <li><h3>WhatsApp notifications</h3><p>Automatic alerts when a job’s status changes, from your own WhatsApp Business number.</p></li>
-    <li><h3>Multi-tenant support</h3><p>Several printing companies or branches in one system, each with its own data and branding.</p></li>
-    <li><h3>Mobile responsive</h3><p>Manage jobs on the go from a desktop, tablet or smartphone.</p></li>
-    <li><h3>Reports and analytics</h3><p>Job status, delivery performance, customer activity and business metrics.</p></li>
-    <li><h3>Workflow automation</h3><p>Status updates, notifications and approvals that follow your rules.</p></li>
-    <li><h3>Custom branding</h3><p>Your logo and colours on the customer portal. A white-label solution.</p></li>
-  </ul>
-</div></section>
-<section class="sec"><div class="wrap">
-  <div class="head"><h2>How PrintFlow works</h2><p class="lead">A simple flow from order to delivery.</p></div>
-  <ol class="how">
-    <li><h3>Create job</h3><p>The customer emails an order, or you create the job with all its details.</p></li>
-    <li><h3>Track progress</h3><p>Update the status as the job moves through production.</p></li>
-    <li><h3>Auto notify</h3><p>The customer gets a WhatsApp message on each change.</p></li>
-    <li><h3>Deliver</h3><p>Mark it delivered and the customer receives confirmation.</p></li>
-  </ol>
-  <div class="btns" style="margin-top:56px"><a class="btn btn-primary" href="/contact?about=demo">Book a free demo</a><a class="btn btn-line" href="/pricing">Ask for a quote</a></div>
-  <p class="under">Already a customer? <a href="/login">Log in to PrintFlow</a>.</p>
-</div></section>
 {% include "templates/includes/trilence_end.html" %}
 {% endblock %}
