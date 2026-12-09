@@ -7,6 +7,7 @@
 
   /* ── Menu ── */
   var burger = $('#burger'), links = $('#navLinks'), nav = $('#nav');
+  if (nav && burger && links) (function () {   // pages without the menu, such as login, skip this part
   function menu(open) {
     burger.setAttribute('aria-expanded', String(open));
     links.classList.toggle('open', open);
@@ -45,6 +46,8 @@
   var view = window.visualViewport;
   function keepBar() { nav.style.top = view.scale > 1 && view.scale < 1.6 ? view.offsetTop + 'px' : ''; }
   if (view) { view.addEventListener('scroll', keepBar); view.addEventListener('resize', keepBar); }
+
+  })();
 
   /* ── The living logo: three paper ribbons turning round one centre, in 3D on a plain canvas ── */
   var cv = $('#ring');
