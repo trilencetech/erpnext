@@ -129,6 +129,11 @@ website_context = {
     "splash_image": "/assets/erpnext/images/trilence_logo.png",
 }
 
+# "/" for a signed-in Administrator: the website home. Administrator holds every role, so without
+# this Frappe would follow another app's role_home_page (e.g. Plate Flow's worklist). Everyone else
+# gets None here and keeps their role's landing page.
+get_website_user_home_page = "erpnext.www.home.website_user_home_page"
+
 # old website addresses, now part of other pages
 website_redirects = [
     {"source": "/pricing-page", "target": "/pricing"},

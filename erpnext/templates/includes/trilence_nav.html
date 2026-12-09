@@ -1,6 +1,6 @@
 {#- Each entry: label, address, pages it stands for, and its drop-down: groups of (title, address, links). -#}
 {%- set menu = [
-  ("Home", "/", ["home"], []),
+  ("Home", "/home", ["home"], []),
   ("Products", "", ["products"], [
     ("All products", "/products", [
       ("/products#printflow", "PrintFlow", "Offset and commercial printers"),
@@ -41,7 +41,7 @@
 {%- endmacro %}
 <header class="nav" id="nav">
   <div class="wrap nav-in">
-    <a class="brand" href="/" aria-label="Trilence Tech, home">
+    <a class="brand" href="/home" aria-label="Trilence Tech, home">
       <img src="/assets/erpnext/images/trilence_logo_nt.png" alt="" width="44" height="44">
       <span><b>Trilence Tech</b><small>Smart IT Solutions</small></span>
     </a>

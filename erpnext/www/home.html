@@ -1,7 +1,7 @@
 {% extends "templates/trilence_base.html" %}
 {% set page = "home" %}
-{% block title %}Trilence Tech | ERP and printing software, Ahmedabad{% endblock %}
-{% block description %}ERP and workflow software built around how your business works, with a product family made for printers: jobs, plates, books, finishing and billing.{% endblock %}
+{% block title %}Trilence Tech | Smart IT solutions for your business{% endblock %}
+{% block description %}Smart IT solutions built around how your business works: custom software, ERP, cloud apps, AI search and integrations, with a product family made for printers.{% endblock %}
 {% block content %}
 <section class="hero">
   <div class="wrap hero-in">
@@ -26,7 +26,7 @@
     <div class="fam">
       <a href="/products#printflow" data-name="PrintFlow">
         <h3><img src="/assets/erpnext/images/trilence/printflow.png" alt="" width="52" height="52">PrintFlow</h3>
-        <p>Create and schedule jobs, follow every process live, deliver with challans and bill in a click.</p>
+        <p>Create and schedule jobs, follow every machine and process live, and keep customers updated until delivery.</p>
         <div class="art" aria-hidden="true">{% include "templates/includes/trilence_schedule.html" %}</div>
       </a>
       <a href="/products#bookprintflow" data-name="BookPrintFlow">
@@ -36,12 +36,12 @@
       </a>
       <a href="/products#plateflow" data-name="PlateFlow">
         <h3><img src="/assets/erpnext/images/trilence/plateflow.png" alt="" width="52" height="52">PlateFlow</h3>
-        <p>For plate makers: orders, challans and party bills, with stock by size for every branch.</p>
-        <div class="art" aria-hidden="true"><table class="grid-stock"><tr><th></th><th>Ahmedabad</th><th>Surat</th></tr><tr><th>560 × 670</th><td>420</td><td>185</td></tr><tr><th>605 × 745</th><td class="low">12</td><td>240</td></tr><tr><th>770 × 1030</th><td>96</td><td>130</td></tr></table></div>
+        <p>For plate makers: orders through the CTP, live plate stock by size and wastage, across every branch.</p>
+        <div class="art" aria-hidden="true"><div class="ticket" style="min-height:0"><div class="ticket-top">Today at the CTP <small><span class="pv-live"></span>Live</small></div><div class="ticket-body"><div class="pv"><div class="pv-stats"><div><b>38</b><small>Orders</small></div><div><b>214</b><small>Plates made</small></div><div><b>1.2%</b><small>Wastage</small></div></div><div class="pv-row"><b>605 × 745</b><span class="tag o">12 left, reorder</span><div class="pv-bar"><i style="--w:6%;--c:var(--flame)"></i></div></div><div class="pv-row"><b>770 × 1030</b><span>96 plates</span><div class="pv-bar"><i style="--w:38%;--c:var(--blue)"></i></div></div><div class="pv-row"><b>560 × 670</b><span>420 plates</span><div class="pv-bar"><i style="--w:88%;--c:var(--leaf)"></i></div></div></div></div></div></div>
       </a>
       <a href="/products#postpressflow" data-name="PostPressFlow">
         <h3><img src="/assets/erpnext/images/trilence/postpressflow.png" alt="" width="52" height="52">PostPressFlow</h3>
-        <p>For finishing houses: lamination, cutting, binding and more, tracked from receiving the job to billing it.</p>
+        <p>For finishing houses: lamination, spot UV, cutting, binding and more, tracked step by step from receiving the job to delivery.</p>
         <div class="art steps-art" aria-hidden="true"><span class="on">Received</span><span class="on">Lamination</span><span class="on">Spot UV</span><span>Cutting</span><span>Binding</span><span>Delivery</span></div>
       </a>
     </div>
@@ -141,7 +141,7 @@
 
 <section class="sec" aria-labelledby="ind-h">
   <div class="wrap">
-    <div class="head"><h2 id="ind-h">Not a printer? We build for you too.</h2><p class="lead">The same team sets up ERP and writes custom software for other industries.</p></div>
+    <div class="head"><h2 id="ind-h">Not a printer? We build for you too.</h2><p class="lead">Our team of experts builds custom software, ERP and integrations for every industry.</p></div>
     <div class="picks">
       {%- for title, links, all in [
         ("Industries", [

@@ -1,13 +1,13 @@
 {#- The one sign-in page for every Trilence product. Signing in itself is Frappe's own
     (/api/method/login): this page only changes how it looks and feels.
     Styles: the "sign in" part of public/css/trilence.css. Keep V in step with templates/trilence_base.html. -#}
-{%- set V = "57" -%}
+{%- set V = "76" -%}
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in | Trilence Tech</title>
+<title>Trilence Tech | Sign in</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/assets/erpnext/images/trilence_logo_nt.png">
@@ -27,7 +27,7 @@
   </section>
 
   <section class="si-panel">
-    <a class="brand si-brand" href="/" aria-label="Trilence Tech, home">
+    <a class="brand si-brand" href="/home" aria-label="Trilence Tech, home">
       <img src="/assets/erpnext/images/trilence_logo_nt.png" alt="" width="44" height="44">
       <span><b>Trilence Tech</b><small>Smart IT Solutions</small></span>
     </a>
@@ -40,8 +40,8 @@
         <h1>Good to see you again</h1>
         <p class="si-lead">See today's work, orders and numbers on any device.</p>
         <div class="si-field">
-          <label for="usr">{{ login_label or "Email" }}</label>
-          <input id="usr" name="usr" type="{{ 'email' if login_label == 'Email' else 'text' }}" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required placeholder="you@company.com">
+          <label for="usr">{{ login_label if login_label and login_label != "Email" else "Email or username" }}</label>
+          <input id="usr" name="usr" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="you@company.com">
         </div>
         <div class="si-field">
           <div class="si-row"><label for="pwd">Password</label><a href="#forgot" class="si-link">Forgot password?</a></div>
@@ -62,7 +62,7 @@
         <a href="#login" class="si-back">Back to sign in</a>
         <h1>Reset your password</h1>
         <p class="si-lead">Enter the email you sign in with. We will send you a link to set a new password.</p>
-        <div class="si-field"><label for="forgot-email">Email</label><input id="forgot-email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required placeholder="you@company.com"></div>
+        <div class="si-field"><label for="forgot-email">Email or username</label><input id="forgot-email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="you@company.com"></div>
         <p class="si-msg" role="alert" aria-live="assertive"></p>
         <button class="btn btn-primary si-go" type="submit"><span>Send reset link</span><i class="si-spin" aria-hidden="true"></i></button>
       </form>
@@ -152,7 +152,7 @@
     setTimeout(function () { location.href = to; }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 900);
   }
   var FAIL = {
-    401: 'That email and password do not match. Please try again.',
+    401: 'Those sign-in details do not match. Please try again.',
     404: 'We could not find an account with that email.',
     417: 'Something went wrong. Please try again.',
     429: 'Too many attempts. Please wait a minute and try again.'
@@ -192,7 +192,7 @@
     [usr, pwd].forEach(function (i) { i.addEventListener('input', function () { i.removeAttribute('aria-invalid'); say(login, ''); }); });
     login.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (!need(login, usr, 'Please enter your email.') || !need(login, pwd, 'Please enter your password.')) return;
+      if (!need(login, usr, 'Please enter your email or username.') || !need(login, pwd, 'Please enter your password.')) return;
       say(login, ''); busy(login, true);
       try { localStorage.setItem(KEY, usr.value.trim()); } catch (x) {}
       post('login', { usr: usr.value.trim(), pwd: pwd.value }).then(function (r) { handle(login, r); }, function () { busy(login, false); say(login, 'No connection. Check your internet and try again.', 'bad'); });
@@ -203,7 +203,7 @@
   if (forgot) forgot.addEventListener('submit', function (e) {
     e.preventDefault();
     var f = document.getElementById('forgot-email');
-    if (!need(forgot, f, 'Please enter a valid email.')) return;
+    if (!need(forgot, f, 'Please enter your email or username.')) return;
     busy(forgot, true);
     post('frappe.core.doctype.user.user.reset_password', { user: f.value.trim() }).then(function (r) {
       busy(forgot, false);

@@ -1,17 +1,17 @@
 {% extends "templates/trilence_base.html" %}
 {% set page = "products" %}
-{% block title %}Printing software: PrintFlow, BookPrintFlow, PlateFlow, PostPressFlow | Trilence Tech{% endblock %}
-{% block description %}Four fully customisable products for the printing industry: job and press management, book printing, plate making and post-press finishing, with challans, billing and stock.{% endblock %}
+{% block title %}Trilence Tech | Printing software: PrintFlow, BookPrintFlow, PlateFlow, PostPressFlow{% endblock %}
+{% block description %}Four fully customisable products for the printing industry: job and press management, book printing, plate making and post-press finishing, with schedules, live tracking and stock.{% endblock %}
 {% block canonical %}/products{% endblock %}
 {% block content %}
 <section class="top"><div class="wrap">
   <h1>The whole printing industry, covered</h1>
-  <p class="lead">From quotation, plates and paper to printing, binding, finishing, delivery and billing, we have a product built for your kind of printing unit.</p>
+  <p class="lead">From quotation, plates and paper to printing, binding, finishing and delivery, we have a product built for your kind of printing unit.</p>
 </div>
 <canvas id="ring" data-zoom=".56" data-start="0" aria-hidden="true"></canvas></section>
 <div class="wrap prods" data-tabs style="padding-top:var(--gap)">
 {%- set items = [
- ("printflow", "PrintFlow", "For offset and commercial printers", "Your whole press floor, from the moment a job comes in until the bill goes out. Designed by printing industry experts, it removes paperwork, reduces errors and keeps customers informed.", "#e3efff",
+ ("printflow", "PrintFlow", "For offset and commercial printers", "Your whole press floor, from the moment a job comes in until it is delivered. Designed by printing industry experts, it removes paperwork, reduces errors and keeps customers informed.", "#e3efff",
   [("Job cards", "Every detail of a job on one page: paper, colours, sizes, process and delivery date."),
    ("Daily schedule", "See what is on which machine. Urgent jobs are flagged for everybody."),
    ("Party paper stock", "Paper your clients leave with you, counted in and out, with a login for them to check it."),
@@ -36,7 +36,7 @@
    ("Wastage and replacement", "Damaged and cancelled plates are recorded, so stock always tallies."),
    ("Party rates", "Each party has its own rates, and bills that are missing one are pointed out."),
    ("Many firms", "Bill from any of your firms, each with its own logo and numbering.")]),
- ("postpressflow", "PostPressFlow", "For finishing and binding houses", "Lots of small operations, all needing a rate. None of them slips through.", "#e8ebfb",
+ ("postpressflow", "PostPressFlow", "For finishing and binding houses", "Lots of small operations on every job, each tracked from machine to machine. None of them slips through.", "#e8ebfb",
   [("Every operation", "Lamination, spot UV, cutting, binding and whatever else you do."),
    ("Receiving to delivery", "Know what came in, what is being worked on and what is ready to go."),
    ("Charges that explain themselves", "Each amount shows its own sum, so a party never has to ask how."),
@@ -62,11 +62,11 @@
       {%- if key == "printflow" %}
       {% include "templates/includes/trilence_schedule.html" %}
       {%- elif key == "bookprintflow" %}
-      <div class="ticket" style="min-height:0"><div class="ticket-top">Class 8 Science textbook <small>1,000 copies, 240 pages</small></div><div class="ticket-body"><dl class="kv"><div><dt>Inside pages, 70 gsm maplitho</dt><dd>₹58,400</dd></div><div><dt>Cover, 300 gsm, matt lamination</dt><dd>₹11,200</dd></div><div><dt>Perfect binding</dt><dd>₹9,000</dd></div><div class="sum"><dt>Per book</dt><dd>₹78.60</dd></div></dl></div></div>
+      <div class="ticket" style="min-height:0"><div class="ticket-top">Class 8 Science textbook <small>1,000 copies, 240 pages</small></div><div class="ticket-body"><div class="pv"><div class="pv-row"><b>Paper issued, 70 gsm maplitho</b><span class="tag">Done</span><div class="pv-bar"><i style="--w:100%;--c:var(--leaf)"></i></div></div><div class="pv-row"><b>Printing</b><span>15 / 15 forms</span><div class="pv-bar"><i style="--w:100%;--c:var(--leaf)"></i></div></div><div class="pv-row"><b>Folding and gathering</b><span>9 / 15 forms</span><div class="pv-bar"><i style="--w:60%;--c:var(--blue)"></i></div></div><div class="pv-row"><b>Cover, matt lamination</b><span class="tag">Done</span><div class="pv-bar"><i style="--w:100%;--c:var(--leaf)"></i></div></div><div class="pv-row"><b>Perfect binding</b><span class="tag o">Next</span><div class="pv-bar"><i style="--w:0%"></i></div></div><div class="pv-foot"><span>Ready by</span><b>Friday, 12 Dec</b></div></div></div></div>
       {%- elif key == "plateflow" %}
-      <table class="grid-stock"><tr><th></th><th>Ahmedabad</th><th>Surat</th><th>Rajkot</th></tr><tr><th>560 × 670</th><td>420</td><td>185</td><td>96</td></tr><tr><th>605 × 745</th><td class="low">12</td><td>240</td><td>150</td></tr><tr><th>770 × 1030</th><td>96</td><td>130</td><td class="low">8</td></tr></table>
+      <div class="ticket" style="min-height:0"><div class="ticket-top">Today at the CTP <small><span class="pv-live"></span>Live</small></div><div class="ticket-body"><div class="pv"><div class="pv-stats"><div><b>38</b><small>Orders</small></div><div><b>214</b><small>Plates made</small></div><div><b>1.2%</b><small>Wastage</small></div></div><div class="pv-row"><b>605 × 745</b><span class="tag o">12 left, reorder</span><div class="pv-bar"><i style="--w:6%;--c:var(--flame)"></i></div></div><div class="pv-row"><b>770 × 1030</b><span>96 plates</span><div class="pv-bar"><i style="--w:38%;--c:var(--blue)"></i></div></div><div class="pv-row"><b>560 × 670</b><span>420 plates</span><div class="pv-bar"><i style="--w:88%;--c:var(--leaf)"></i></div></div></div></div></div>
       {%- else %}
-      <div class="ticket" style="min-height:0"><div class="ticket-top">Jewellery catalogue <small>2,000 copies</small></div><div class="ticket-body"><dl class="kv"><div><dt>Gloss lamination</dt><dd>₹3,600</dd></div><div><dt>Spot UV, ₹1.20 × 2,000</dt><dd>₹2,400</dd></div><div><dt>Cutting, minimum charge</dt><dd>₹400</dd></div><div class="sum"><dt>Total</dt><dd>₹6,400</dd></div></dl></div></div>
+      <div class="ticket" style="min-height:0"><div class="ticket-top">Jewellery catalogue <small>2,000 copies</small></div><div class="ticket-body"><ol class="pv-steps"><li class="done"><b>Received from the printer</b><span>9:10 am</span></li><li class="done"><b>Gloss lamination, machine 2</b><span>11:40 am</span></li><li class="now"><b>Spot UV</b><span>1,200 / 2,000</span><div class="pv-bar"><i style="--w:60%;--c:var(--blue)"></i></div></li><li><b>Cutting and creasing</b><span class="tag o">Next</span></li><li><b>Delivery</b><span>Today, 6 pm</span></li></ol></div></div>
       {%- endif %}
     </div>
     <div class="feat">{% for t, d in feats %}<div><h3>{{ t }}</h3><p>{{ d }}</p></div>{% endfor %}</div>
@@ -99,7 +99,7 @@
 </section>
 {%- endfor %}
 <p class="sample" style="color:var(--body)">Figures shown on the screens are samples.</p>
-<p class="under" style="padding-bottom:56px">Customisation, AI dashboards, cloud access and more: <a href="/features">see all features</a></p>
+<div class="under under-cta" style="padding-bottom:56px"><p>Customisation, AI dashboards, cloud access and more.</p><a class="btn btn-line" href="/features">See all features</a></div>
 </div>
 {% include "templates/includes/trilence_end.html" %}
 {% endblock %}

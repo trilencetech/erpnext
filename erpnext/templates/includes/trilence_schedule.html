@@ -1,11 +1,16 @@
-{#- The sample day's schedule on Home and Products. Each job: left %, width %, colour, name. -#}
+{#- The sample day's schedule on Home and Products. Each job: left %, width %, status, name, quantity.
+    Status by the "Now" line at 1:30 pm (50%): done before it, run under it, next after it, urgent flagged. -#}
 <div class="gantt">
-  <div class="hours">Today<span><b>9 am</b><b>12 pm</b><b>3 pm</b><b>6 pm</b></span></div>
+  <header class="g-head"><b>Today's machine schedule</b><ul class="g-key"><li class="done">Done</li><li class="run">Running now</li><li class="urgent">Urgent</li><li class="next">Up next</li></ul></header>
+  <section class="g-grid">
+  <div class="hours">Machine<span><b>9 am</b><b>12 pm</b><b>3 pm</b><b>6 pm</b></span></div>
   {%- for machine, jobs in [
-    ("Komori", [(1, 33, "", "Brochure"), (35, 28, "y", "Posters"), (64, 35, "s", "Catalogue")]),
-    ("Heidelberg", [(6, 28, "g", "Flyers"), (37, 45, "", "Cartons")]),
-    ("Polar cutter", [(35, 32, "", "Brochure"), (69, 29, "g", "Flyers")]),
-    ("Dispatch", [(2, 30, "s", "Cards"), (65, 34, "", "Brochure")])] %}
-  <div>{{ machine }}<span>{% for left, width, colour, job in jobs %}<i{% if colour %} class="{{ colour }}"{% endif %} style="left:{{ left }}%;width:{{ width }}%">{{ job }}</i>{% endfor %}</span></div>
+    ("Komori", [(1, 30, "done", "Brochure", "5,000"), (33, 30, "run", "Posters", "2,000"), (65, 34, "next", "Catalogue", "1,000")]),
+    ("Heidelberg", [(3, 29, "done", "Flyers", "10,000"), (35, 40, "run", "Cartons", "3,000")]),
+    ("Polar cutter", [(4, 32, "done", "Brochure", "5,000"), (54, 32, "urgent", "Flyers", "10,000")]),
+    ("Dispatch", [(2, 30, "done", "Cards", "500 boxes"), (66, 33, "next", "Brochure", "10 boxes")])] %}
+  <div>{{ machine }}<span>{% for left, width, status, job, qty in jobs %}<i class="{{ status }}" style="left:{{ left }}%;width:{{ width }}%">{{ job }}<small>{{ qty }}</small></i>{% endfor %}</span></div>
   {%- endfor %}
+  <em class="g-now" aria-hidden="true"><b>Now</b></em>
+  </section>
 </div>
