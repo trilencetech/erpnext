@@ -566,6 +566,30 @@ a.tile{transition:border-color .18s,transform .18s}@media(hover:hover){a.tile:ho
 .nf-help{color:inherit}
 /* sign in on phones and tablets: form starts right under the logo, help stays at the bottom */
 @media(max-width:900px){.si-card{margin-top:0;padding-top:24px}.si-help{margin-top:auto;padding-top:24px}}
+/* sign in on phones and tablets: the coloured band has the company name centred on top (one logo
+   only - no small logo), then the motto on the left and the moving logo on the right; the motto's
+   size follows the phone's width and the band's height. The band takes the height the form leaves
+   free (130-250px, never a scroll) */
+@media(max-width:900px){
+  .si{--si-band:clamp(130px,calc(100svh - 470px),250px)}
+  .si-stage{height:var(--si-band)}
+  .si-brand{top:12px;left:0;right:0;justify-content:center}
+  .si-brand img{display:none}
+  .si-brand span{text-align:center}
+  .si-stage-copy{display:flex;align-items:center;top:56px;bottom:10px;left:clamp(16px,5vw,40px);right:46%}
+  .si-motto{font-size:clamp(18px,min(6.6vw,calc(var(--si-band) * .17)),40px)}
+  .si-stage #ring{inset:50px 3% 0 auto;width:43%;height:calc(100% - 50px)}
+}
+/* sign in on desktop: logo and company name centred over the form */
+/* sign in on desktop: logo and company name centred over the form, right above it - the two sit
+   together in the middle of the panel, the help line stays at the bottom */
+@media(min-width:901px){
+  .si-brand{align-self:center;margin-top:auto;position:relative;gap:0}.si-brand span{text-align:center}
+  /* the company name is what's centred on the fields; the logo hangs to its left */
+  .si-brand img{position:absolute;right:calc(100% + 10px);top:50%;transform:translateY(-50%)}
+  .si-card{margin-block:28px 0}
+  .si-help{margin-top:auto;padding-top:24px}
+}
 /* Products: the feature list runs the full width under the intro and the picture (desktop), so the
    space under the left column is used; phones keep the swipe row */
 @media(min-width:901px){.prod>div:not(.prod-l):not(.wide){display:contents}.prod>.prod-l{grid-column:1;grid-row:1}.prod .prod-shot{grid-column:2;grid-row:1;margin-bottom:0}.prod .feat{grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 40px;padding-top:24px;border-top:1px solid var(--line)}}
