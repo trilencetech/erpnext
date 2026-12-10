@@ -580,14 +580,16 @@ a.tile{transition:border-color .18s,transform .18s}@media(hover:hover){a.tile:ho
   .si-motto{font-size:clamp(18px,min(6.6vw,calc(var(--si-band) * .17)),40px)}
   .si-stage #ring{inset:50px 3% 0 auto;width:43%;height:calc(100% - 50px)}
 }
-/* sign in on desktop: logo and company name centred over the form */
+/* sign in: no line under the heading - a short gap to the first field instead */
+#v-login h1{margin-bottom:36px}
+@media(max-width:900px){#v-login h1{margin-bottom:28px}}
 /* sign in on desktop: logo and company name centred over the form, right above it - the two sit
    together in the middle of the panel, the help line stays at the bottom */
 @media(min-width:901px){
-  .si-brand{align-self:center;margin-top:auto;position:relative;gap:0}.si-brand span{text-align:center}
+  .si-brand{align-self:center;margin-top:auto;position:relative;top:-12px;gap:0}.si-brand span{text-align:center}
   /* the company name is what's centred on the fields; the logo hangs to its left */
   .si-brand img{position:absolute;right:calc(100% + 10px);top:50%;transform:translateY(-50%)}
-  .si-card{margin-block:28px 0}
+  .si-card{margin-block:44px 0}
   .si-help{margin-top:auto;padding-top:24px}
 }
 /* Products: the feature list runs the full width under the intro and the picture (desktop), so the

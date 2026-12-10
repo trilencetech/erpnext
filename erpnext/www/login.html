@@ -38,13 +38,12 @@
       {%- if not disable_user_pass_login %}
       <form class="si-view" id="v-login" data-view="login" novalidate>
         <h1>Good to see you again</h1>
-        <p class="si-lead" aria-hidden="true">&nbsp;</p>
         <div class="si-field">
           <label for="usr">{{ login_label if login_label and login_label != "Email" else "Email or username" }}</label>
           <input id="usr" name="usr" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="you@company.com">
         </div>
         <div class="si-field">
-          <div class="si-row"><label for="pwd">Password</label><a href="#forgot" class="si-link">Forgot password?</a></div>
+          <label for="pwd">Password</label>
           <div class="si-pass">
             <input id="pwd" name="pwd" type="password" autocomplete="current-password" required placeholder="Your password">
             <button type="button" class="si-eye" id="eye" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="si-eye-off" d="M4 4l16 16"/></svg></button>
