@@ -47,19 +47,7 @@ frappe.query_reports["Profit and Loss Statement"]["filters"].push({
 	};
 })();
 
-// ── HELPERS (shared with BS) ──────────────────────────────────────────────────
-
-function _fs_inr(v) {
-	var n = Math.abs(parseFloat(v) || 0);
-	if (n === 0) return "";
-	return n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function _fs_date(d) {
-	if (!d) return "";
-	var dt = typeof d === "string" ? new Date(d + "T00:00:00") : d;
-	return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-}
+// ── HELPERS ───────────────────────────────────────────────────────────────────
 
 function _fs_amt_field() {
 	// Always use the last currency/float column — that is 'total' in accumulated mode
@@ -102,8 +90,6 @@ function _pl_trad_pdf() {
 	var filters  = frappe.query_report.get_values();
 	var company  = filters.company || frappe.defaults.get_user_default("Company") || "";
 	var dates    = _fs_period_dates();
-	var from_dt  = _fs_date(dates.from);
-	var to_dt    = _fs_date(dates.to);
 	var amt      = _fs_amt_field();
 
 	// P&L data order (from Python):
@@ -139,155 +125,202 @@ function _pl_trad_pdf() {
 	var net_profit    = total_income - total_expense;
 	var is_profit     = net_profit >= 0;
 
-	// Build HTML rows for one column
-	function side_rows(rows) {
-		return rows.map(function (r) {
-			var an   = r.account_name || r.account || "";
-			var name = an.replace(/^'+|'+$/g, "").trim();
-			var v    = parseFloat(r[amt] || 0);
-			var disp = _fs_inr(v);
-			var is_section_total = an.startsWith("'Total ");
-			var is_root = !is_section_total && r.indent === 0 && !r.parent_account;
-			var pad_l = is_section_total ? 16 : 16 + (r.indent || 0) * 16;
-			var fw    = (is_root || is_section_total) ? "700" : "400";
-			var bg    = is_section_total
-				? "background:#dbeafe;border-top:2px solid #93c5fd;"
-				: (is_root ? "background:#f0f9ff;" : "");
-			var fs    = is_section_total ? "font-size:13.5px;" : "font-size:13px;";
-			return `<tr style="${bg}">
-				<td style="padding:7px 14px;padding-left:${pad_l}px;font-weight:${fw};${fs}border-bottom:1px solid #f1f5f9;">${name}</td>
-				<td style="padding:7px 14px;text-align:right;font-weight:${fw};${fs}border-bottom:1px solid #f1f5f9;white-space:nowrap;">${disp}</td>
-			</tr>`;
-		}).join("");
-	}
-
-	var left_body  = side_rows(expense_rows);
-	var right_body = side_rows(income_rows);
-
+	var left  = _pl_side(expense_rows, amt);
+	var right = _pl_side(income_rows, amt);
 	var left_total  = total_expense;
 	var right_total = total_income;
 
 	if (is_profit) {
-		left_body += `<tr style="background:#fefce8;">
-			<td style="padding:8px 16px;font-weight:700;font-size:14px;color:#713f12;border-top:2px solid #fbbf24;">NETT PROFIT</td>
-			<td style="padding:8px 16px;text-align:right;font-weight:700;font-size:14px;color:#713f12;border-top:2px solid #fbbf24;white-space:nowrap;">${_fs_inr(net_profit)}</td>
-		</tr>`;
+		left.push({ name: __("Nett Profit"), amount: net_profit, kind: "profit" });
 		left_total += net_profit;
 	} else {
-		right_body += `<tr style="background:#fff1f2;">
-			<td style="padding:8px 16px;font-weight:700;font-size:14px;color:#9f1239;border-top:2px solid #fda4af;">NETT LOSS</td>
-			<td style="padding:8px 16px;text-align:right;font-weight:700;font-size:14px;color:#9f1239;border-top:2px solid #fda4af;white-space:nowrap;">${_fs_inr(Math.abs(net_profit))}</td>
-		</tr>`;
+		right.push({ name: __("Nett Loss"), amount: Math.abs(net_profit), kind: "loss" });
 		right_total += Math.abs(net_profit);
 	}
 
-	var grand = left_total; // both sides are now equal
+	var margin = total_income ? (net_profit / total_income * 100) : 0;
 
-	var today = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric" });
-
-	var html = _pl_trad_html(company, from_dt, to_dt, today, left_body, right_body, grand);
-	var blob = new Blob([html], { type: "text/html" });
-	window.open(URL.createObjectURL(blob), "_blank");
+	frappe.db.get_value("Company", company, "tax_id").then(function (r) {
+		var html = _pl_render({
+			company: company,
+			gstin: (r && r.message && r.message.tax_id) || "",
+			title: __("Profit & Loss Account"),
+			period: _pl_dmy(dates.from) + " &nbsp;to&nbsp; " + _pl_dmy(dates.to),
+			cards: [
+				{ k: __("Total Income"),  v: "₹ " + _pl_money(total_income),  cls: "c3" },
+				{ k: __("Total Expense"), v: "₹ " + _pl_money(total_expense), cls: "c1" },
+				{ k: is_profit ? __("Nett Profit") : __("Nett Loss"), v: "₹ " + _pl_money(Math.abs(net_profit)), cls: is_profit ? "c4" : "c5" },
+				{ k: __("Net Margin"), v: margin.toFixed(2) + " %", cls: "c2" },
+			],
+			left_head: __("Dr. &nbsp;Particulars"),
+			right_head: __("Cr. &nbsp;Particulars"),
+			left: left,
+			right: right,
+			grand: Math.max(left_total, right_total),
+			note: __("Dr = Expenses · Cr = Income"),
+		});
+		var url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8;" }));
+		window.open(url, "_blank");
+		setTimeout(function () { URL.revokeObjectURL(url); }, 15000);
+	});
 }
 
-function _pl_trad_html(company, from_dt, to_dt, today, left_body, right_body, grand) {
-	var grand_str = _fs_inr(grand);
-	return `<!DOCTYPE html><html><head>
-<meta charset="UTF-8">
-<title>P&L — ${company}</title>
-<style>
-  * { font-family: 'Segoe UI', Arial, sans-serif; box-sizing:border-box; margin:0; padding:0;
-      -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
-  body { background:#f1f5f9; padding:24px; }
-  .page { max-width:1120px; margin:0 auto; background:#fff;
-          border-radius:10px; box-shadow:0 4px 20px rgba(37,99,235,.10); overflow:hidden; }
+// Turn report rows into display rows: root account, child account, or section subtotal
+function _pl_side(rows, amt) {
+	return rows.map(function (r) {
+		var an = r.account_name || r.account || "";
+		var is_sub = an.startsWith("'Total ");
+		return {
+			name: an.replace(/^'+|'+$/g, "").trim(),
+			amount: Math.abs(parseFloat(r[amt] || 0)),
+			indent: is_sub ? 0 : (r.indent || 0),
+			kind: is_sub ? "subtotal" : (!r.indent && !r.parent_account ? "root" : "child"),
+		};
+	});
+}
 
-  /* ── Header ── */
-  .hdr { background:linear-gradient(120deg,#e0f2fe 0%,#eff6ff 100%) !important;
-         border-bottom:3px solid #3b82f6; padding:22px 32px; text-align:center; }
-  .hdr-co    { font-size:26px; font-weight:800; color:#1e3a8a; letter-spacing:.4px; }
-  .hdr-title { font-size:15px; font-weight:600; color:#2563eb; margin-top:4px;
-               letter-spacing:1.2px; text-transform:uppercase; }
-  .hdr-period{ font-size:13px; color:#3b82f6; margin-top:5px; }
+function _pl_money(v) {
+	return (Math.abs(parseFloat(v) || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
-  /* ── T-table grid ── */
-  .t-wrap { display:grid; grid-template-columns:1fr 1fr; }
-  .t-side { border-right:2px solid #bfdbfe; }
-  .t-side:last-child { border-right:none; }
+function _pl_dmy(d) {
+	if (!d) return "";
+	var p = String(d).slice(0, 10).split("-");
+	return p.length === 3 ? p[2] + "-" + p[1] + "-" + p[0] : d;
+}
 
-  .col-hdr { background:#dbeafe !important; color:#1e3a8a !important; display:grid;
-             grid-template-columns:1fr auto; padding:11px 16px; font-size:13px;
-             font-weight:700; letter-spacing:.6px; border-bottom:2px solid #93c5fd; }
+function _pl_esc(s) {
+	return String(s == null ? "" : s)
+		.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
 
-  table { width:100%; border-collapse:collapse; }
-  td { font-size:13px; color:#1f2937; vertical-align:top; }
+function _pl_cells(row) {
+	if (!row) return `<td class="p empty"></td><td class="a empty"></td>`;
+	var pad = 14 + (row.indent || 0) * 16;
+	var amount = row.amount ? _pl_money(row.amount) : "";
+	return `<td class="p k-${row.kind}" style="padding-left:${pad}px;">${_pl_esc(row.name)}</td>
+		<td class="a k-${row.kind}">${amount}</td>`;
+}
 
-  /* ── Grand total row ── */
-  .tot-row { background:#2563eb !important; }
-  .tot-row td { color:#fff !important; font-weight:700; padding:10px 16px;
-                font-size:14px; border:none !important;
-                -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+function _pl_render(o) {
+	var n = Math.max(o.left.length, o.right.length);
+	var body = "";
+	for (var i = 0; i < n; i++) {
+		body += `<tr class="${i % 2 ? "alt" : ""}">${_pl_cells(o.left[i])}${_pl_cells(o.right[i])}</tr>`;
+	}
+	var cards = o.cards.map(function (c) {
+		return `<div class="card ${c.cls}"><div class="k">${c.k}</div><div class="v">${c.v}</div></div>`;
+	}).join("");
+	var grand = _pl_money(o.grand);
+	var today = _pl_dmy(frappe.datetime.get_today());
 
-  /* ── Footer ── */
-  .footer { padding:10px 28px; background:#f8fafc; border-top:1px solid #e2e8f0;
-            display:flex; justify-content:space-between; font-size:12px; color:#94a3b8; }
+	return `<!DOCTYPE html><html><head><meta charset="UTF-8">
+<title>${_pl_esc(o.company)} — ${o.title}</title>
+<style>${_pl_css()}</style></head><body><div class="page">
 
-  .print-wrap { text-align:center; padding:14px; background:#f8fafc; }
-  .print-btn  { background:#2563eb; color:#fff; border:none; border-radius:7px;
-                padding:9px 28px; font-size:13px; cursor:pointer; font-weight:600; }
-  .print-btn:hover { background:#1d4ed8; }
+	<div class="hdr">
+		<div>
+			<div class="co">${_pl_esc(o.company)}</div>
+			${o.gstin ? `<div class="co-sub">GSTIN: ${_pl_esc(o.gstin)}</div>` : ""}
+		</div>
+		<div class="hdr-right">
+			<div class="doc-title">${o.title}</div>
+			<div class="doc-period">${o.period}</div>
+		</div>
+	</div>
 
-  @media print {
-    body { background:#fff; padding:0; }
-    .page { box-shadow:none; border-radius:0; max-width:100%; }
-    .print-wrap { display:none; }
-    .hdr     { background:linear-gradient(120deg,#e0f2fe,#eff6ff) !important;
-               -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
-    .col-hdr { background:#dbeafe !important;
-               -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
-    .tot-row { background:#2563eb !important;
-               -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
-  }
-</style>
-</head><body><div class="page">
+	<div class="cards">${cards}</div>
 
-  <div class="hdr">
-    <div class="hdr-co">${company}</div>
-    <div class="hdr-title">Profit and Loss Account</div>
-    <div class="hdr-period">From ${from_dt} &nbsp;&nbsp;To&nbsp;&nbsp; ${to_dt}</div>
-  </div>
+	<div class="section">
+		<table class="t">
+			<colgroup><col class="cp"><col class="ca"><col class="cp"><col class="ca"></colgroup>
+			<thead><tr>
+				<th>${o.left_head}</th><th class="a">Amount (₹)</th>
+				<th class="split">${o.right_head}</th><th class="a">Amount (₹)</th>
+			</tr></thead>
+			<tbody>${body}</tbody>
+			<tfoot><tr class="grand">
+				<td>Total</td><td class="a">${grand}</td>
+				<td class="split">Total</td><td class="a">${grand}</td>
+			</tr></tfoot>
+		</table>
+	</div>
 
-  <div class="t-wrap">
-    <div class="t-side">
-      <div class="col-hdr"><span>PARTICULARS (Dr)</span><span>AMOUNT</span></div>
-      <table><tbody>${left_body}</tbody></table>
-      <table><tbody>
-        <tr class="tot-row">
-          <td style="padding-left:16px;">TOTAL</td>
-          <td style="text-align:right;padding-right:16px;">${grand_str}</td>
-        </tr>
-      </tbody></table>
-    </div>
-    <div class="t-side">
-      <div class="col-hdr"><span>PARTICULARS (Cr)</span><span>AMOUNT</span></div>
-      <table><tbody>${right_body}</tbody></table>
-      <table><tbody>
-        <tr class="tot-row">
-          <td style="padding-left:16px;">TOTAL</td>
-          <td style="text-align:right;padding-right:16px;">${grand_str}</td>
-        </tr>
-      </tbody></table>
-    </div>
-  </div>
-
-  <div class="footer">
-    <span>${company} &nbsp;·&nbsp; Profit &amp; Loss Account</span>
-    <span>Printed: ${today}</span>
-  </div>
-
-  <div class="print-wrap">
-    <button class="print-btn" onclick="window.print()">🖨️&nbsp; Print / Save as PDF</button>
-  </div>
-
+	<div class="footer">
+		<span>${_pl_esc(o.company)} &nbsp;·&nbsp; ${o.title} &nbsp;·&nbsp; ${o.note}</span>
+		<span>Printed on ${today}</span>
+	</div>
+	<div class="print-wrap"><button class="print-btn" onclick="window.print()">🖨️&nbsp; Print / Save as PDF</button></div>
 </div></body></html>`;
+}
+
+function _pl_css() {
+	return `
+	* { box-sizing:border-box; margin:0; padding:0; font-family:'Segoe UI', Arial, sans-serif;
+	    -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+	body { background:#f1f5f9; padding:24px; color:#1f2937; font-size:13px; }
+	.page { max-width:1120px; margin:0 auto; background:#fff; border-radius:10px; overflow:hidden;
+	        box-shadow:0 4px 20px rgba(37,99,235,.10); }
+
+	.hdr { display:flex; justify-content:space-between; align-items:center; gap:16px;
+	       background:linear-gradient(120deg,#e0f2fe 0%,#eff6ff 100%); border-bottom:3px solid #3b82f6; padding:22px 30px; }
+	.co { font-size:24px; font-weight:800; color:#1e3a8a; letter-spacing:.4px; text-transform:uppercase; }
+	.co-sub { font-size:12px; color:#3b82f6; margin-top:3px; }
+	.hdr-right { text-align:right; }
+	.doc-title { font-size:16px; font-weight:700; color:#2563eb; letter-spacing:1.2px; text-transform:uppercase; }
+	.doc-period { font-size:13px; color:#475569; margin-top:4px; }
+
+	.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; padding:18px 30px 6px; }
+	.card { border-radius:8px; padding:10px 14px; border:1px solid; }
+	.card .k { font-size:11px; text-transform:uppercase; letter-spacing:.8px; opacity:.85; }
+	.card .v { font-size:16px; font-weight:700; margin-top:3px; }
+	.c1 { background:#fff7ed; border-color:#fed7aa; color:#c2410c; }
+	.c2 { background:#eff6ff; border-color:#bfdbfe; color:#1d4ed8; }
+	.c3 { background:#f0fdf4; border-color:#bbf7d0; color:#15803d; }
+	.c4 { background:#f5f3ff; border-color:#ddd6fe; color:#6d28d9; }
+	.c5 { background:#fff1f2; border-color:#fecdd3; color:#be123c; }
+
+	.section { padding:14px 30px 8px; }
+	table.t { width:100%; border-collapse:collapse; table-layout:fixed; }
+	col.ca { width:150px; }
+	.t thead th { background:#dbeafe; color:#1e3a8a; font-size:12px; font-weight:700; text-transform:uppercase;
+	              letter-spacing:.5px; padding:10px 14px; border-bottom:2px solid #93c5fd; text-align:left; }
+	.t td { padding:7px 14px; border-bottom:1px solid #eef2f7; vertical-align:top; }
+	.t .a { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+	.t .split, .t td:nth-child(3) { border-left:2px solid #bfdbfe; }
+	.t tr.alt td { background:#f8fafc; }
+
+	.k-root    { font-weight:700; color:#1e3a8a; background:#f0f9ff !important; }
+	.k-child   { color:#334155; }
+	.k-subtotal{ font-weight:700; color:#1e3a8a; background:#eff6ff !important; border-top:1.5px solid #bfdbfe; }
+	.k-profit  { font-weight:800; color:#92400e; background:#fffbeb !important; border-top:2px solid #fde68a; font-size:13.5px; }
+	.k-loss    { font-weight:800; color:#be123c; background:#fff1f2 !important; border-top:2px solid #fecdd3; font-size:13.5px; }
+	.empty     { background:transparent; }
+
+	.grand td { background:#dbeafe; color:#1e3a8a; font-weight:800; font-size:14px; padding:11px 14px;
+	            border-top:2px solid #93c5fd; text-transform:uppercase; letter-spacing:.4px; }
+
+	.footer { display:flex; justify-content:space-between; gap:12px; margin-top:14px; padding:12px 30px;
+	          background:#f8fafc; border-top:1px solid #e2e8f0; font-size:11.5px; color:#94a3b8; }
+	.print-wrap { text-align:center; padding:14px; background:#f8fafc; }
+	.print-btn { background:#2563eb; color:#fff; border:none; border-radius:7px; padding:9px 28px;
+	             font-size:13px; font-weight:600; cursor:pointer; }
+	.print-btn:hover { background:#1d4ed8; }
+
+	@page { size:A4 landscape; margin:10mm; }
+	@media print {
+		body { background:#fff; padding:0; font-size:12px; }
+		.page { box-shadow:none; border-radius:0; max-width:100%; }
+		.print-wrap { display:none; }
+		.t thead { display:table-header-group; }
+		.t tr { page-break-inside:avoid; }
+	}
+	@media (max-width:700px) {
+		body { padding:8px; }
+		.hdr { flex-direction:column; align-items:flex-start; }
+		.hdr-right { text-align:left; }
+		.section, .cards, .hdr, .footer { padding-left:16px; padding-right:16px; }
+		.section { overflow-x:auto; }
+		table.t { min-width:640px; }
+	}`;
 }
