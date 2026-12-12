@@ -306,6 +306,11 @@ function _gl_build_html(data, f, company, abbr, co_gstin) {
 			var is_cn = e.voucher_type === "Sales Invoice" && cr > 0 && !dr;
 			var vlabel = is_cn ? "Credit Note" : e.voucher_type;
 			var vcls = is_cn ? "v-cn" : _gl_vclass(e.voucher_type);
+			if (cr > 0 && !is_cn) {
+				var is_tds = String(e.against || "").toUpperCase().indexOf("TDS") !== -1;
+				vlabel = is_tds ? "TDS" : "Payment Entry";
+				vcls = is_tds ? "v-tds" : "v-pe";
+			}
 			return `<tr class="${i % 2 ? "alt" : ""}">
 				<td class="c-date">${_gl_date(e.posting_date)}</td>
 				<td class="c-ref">
@@ -520,6 +525,7 @@ function _gl_css() {
 	.v-je { background:#f5f3ff; color:#6d28d9; }
 	.v-pi { background:#fff7ed; color:#c2410c; }
 	.v-cn { background:#fef3c7; color:#92400e; }
+	.v-tds { background:#f5f3ff; color:#7c3aed; }
 	.v-ot { background:#f1f5f9; color:#475569; }
 	.c-ref .vtype { display:block; width:max-content; }
 
