@@ -42,8 +42,7 @@ frappe.query_reports["Profit and Loss Statement"]["filters"].push({
 		if (report.page) {
 			report.page.add_inner_button(__("Traditional PDF"), function () {
 				_pl_trad_pdf();
-			});
-		}
+			});		}
 	};
 })();
 
@@ -125,8 +124,9 @@ function _pl_trad_pdf() {
 	var net_profit    = total_income - total_expense;
 	var is_profit     = net_profit >= 0;
 
-	var left  = _pl_side(expense_rows, amt);
-	var right = _pl_side(income_rows, amt);
+	var xp = _fs_explorer_url({ company: company, fs: "pl", from: dates.from, to: dates.to });
+	var left  = _pl_side(expense_rows, amt, xp);
+	var right = _pl_side(income_rows, amt, xp);
 	var left_total  = total_expense;
 	var right_total = total_income;
 
@@ -165,8 +165,17 @@ function _pl_trad_pdf() {
 	});
 }
 
+// Absolute link into the Financial Explorer page (the PDF opens as a blob: URL, so relative links won't resolve)
+function _fs_explorer_url(p) {
+	return function (account) {
+		var q = Object.assign({}, p, account ? { account: account } : {});
+		return window.location.origin + "/app/fs-explorer?" + Object.keys(q).filter(function (k) { return q[k]; })
+			.map(function (k) { return k + "=" + encodeURIComponent(q[k]); }).join("&");
+	};
+}
+
 // Turn report rows into display rows: root account, child account, or section subtotal
-function _pl_side(rows, amt) {
+function _pl_side(rows, amt, xp) {
 	return rows.map(function (r) {
 		var an = r.account_name || r.account || "";
 		var is_sub = an.startsWith("'Total ");
@@ -175,6 +184,7 @@ function _pl_side(rows, amt) {
 			amount: Math.abs(parseFloat(r[amt] || 0)),
 			indent: is_sub ? 0 : (r.indent || 0),
 			kind: is_sub ? "subtotal" : (!r.indent && !r.parent_account ? "root" : "child"),
+			url: is_sub || !r.account ? "" : xp(r.account),
 		};
 	});
 }
@@ -198,7 +208,8 @@ function _pl_cells(row) {
 	if (!row) return `<td class="p empty"></td><td class="a empty"></td>`;
 	var pad = 14 + (row.indent || 0) * 16;
 	var amount = row.amount ? _pl_money(row.amount) : "";
-	return `<td class="p k-${row.kind}" style="padding-left:${pad}px;">${_pl_esc(row.name)}</td>
+	var name = row.url ? `<a class="xl" href="${row.url}" target="_blank" title="Open in Financial Explorer">${_pl_esc(row.name)}</a>` : _pl_esc(row.name);
+	return `<td class="p k-${row.kind}" style="padding-left:${pad}px;">${name}</td>
 		<td class="a k-${row.kind}">${amount}</td>`;
 }
 
@@ -296,6 +307,8 @@ function _pl_css() {
 	.k-profit  { font-weight:800; color:#92400e; background:#fffbeb !important; border-top:2px solid #fde68a; font-size:13.5px; }
 	.k-loss    { font-weight:800; color:#be123c; background:#fff1f2 !important; border-top:2px solid #fecdd3; font-size:13.5px; }
 	.empty     { background:transparent; }
+	a.xl { color:inherit; text-decoration:none; border-bottom:1px dashed #93c5fd; }
+	a.xl:hover { color:#2563eb; border-bottom-style:solid; }
 
 	.grand td { background:#dbeafe; color:#1e3a8a; font-weight:800; font-size:14px; padding:11px 14px;
 	            border-top:2px solid #93c5fd; text-transform:uppercase; letter-spacing:.4px; }
