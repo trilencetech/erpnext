@@ -54,6 +54,10 @@ frappe.pages["fs-explorer"].on_page_load = function (wrapper) {
 		});
 	});
 	fsx.$shell.on("click", ".fsx-print", function () { fsx.print(); });
+	fsx.$shell.on("click", ".fsx-mode button", function () {
+		try { localStorage.setItem("fsx_ledger_mode", $(this).attr("data-mode")); } catch (e) { /* private mode */ }
+		if (fsx.data) fsx.$body.html(fsx.view(fsx.data));
+	});
 
 	// Company change starts again from the top; fiscal year change keeps the current place
 	fsx.$shell.on("change", ".fsx-company", function () {
@@ -95,6 +99,7 @@ var fsx = {
 			party_type: q.get("party_type") || "",
 			party: q.get("party") || "",
 			account_type: q.get("account_type") || "",
+			month: /^\d{4}-\d{2}$/.test(q.get("month") || "") ? q.get("month") : "",
 		};
 	},
 
@@ -114,6 +119,7 @@ var fsx = {
 
 	render: function () {
 		var a = fsx.args();
+		delete a.month; // month only filters the loaded ledger on the client
 		fsx.$body.html('<div class="fsx-loading">' + __("Loading…") + "</div>");
 		frappe.call({
 			method: "erpnext.accounts.page.fs_explorer.fs_explorer.get_view",
@@ -240,17 +246,22 @@ var fsx = {
 
 	crumbs: function (d, base) {
 		var root = d.fs === "pl" ? __("Profit & Loss") : __("Balance Sheet");
+		var month = d.view === "ledger" ? fsx.args().month : "";
 		var items = [`<a data-fsx href="${fsx.url(base)}">🏠 ${root}</a>`];
 		(d.crumbs || []).forEach(function (c, i) {
-			var last = i === d.crumbs.length - 1;
+			var last = i === d.crumbs.length - 1 && !month;
 			if (last) items.push(`<span class="cur">${fsx.esc(c.label)}</span>`);
 			else items.push(`<a data-fsx href="${fsx.url(base, { account: c.account, party_type: c.party_type, party: c.party })}">${fsx.esc(c.label)}</a>`);
 		});
+		if (month) items.push(`<span class="cur">📅 ${fsx.month_label(month)}</span>`);
 		return `<div class="fsx-crumbs">${items.join('<span class="sep">›</span>')}</div>`;
 	},
 
 	hero: function (d) {
-		var period = d.fs === "pl"
+		var month = d.view === "ledger" ? fsx.args().month : "";
+		var period = month
+			? fsx.dmy(month + "-01") + " &nbsp;to&nbsp; " + fsx.dmy(fsx.month_end(month))
+			: d.fs === "pl"
 			? fsx.dmy(d.from_date) + " &nbsp;to&nbsp; " + fsx.dmy(d.to_date)
 			: __("As on") + " " + fsx.dmy(d.to_date);
 		var kind = { tbook: __("Traditional View"), accounts: __("Accounts"), parties: d.account_type === "Payable" ? __("Creditors") : __("Debtors"), ledger: __("Ledger Statement") }[d.view];
@@ -396,10 +407,102 @@ var fsx = {
 		</div>`;
 	},
 
-	ledger_view: function (d) {
+	ledger_mode: function () {
+		try { return localStorage.getItem("fsx_ledger_mode") === "all" ? "all" : "month"; } catch (e) { return "month"; }
+	},
+
+	mode_toggle: function (mode) {
+		return `<div class="fsx-mode">
+			<span class="lbl">${__("View")}</span>
+			<button data-mode="month" class="${mode === "month" ? "on" : ""}">📅 ${__("Month-wise")}</button>
+			<button data-mode="all" class="${mode === "all" ? "on" : ""}">📄 ${__("All Transactions")}</button>
+		</div>`;
+	},
+
+	month_label: function (ym) {
+		var names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+		return __(names[parseInt(ym.slice(5, 7), 10) - 1]) + " " + ym.slice(0, 4);
+	},
+
+	month_end: function (ym) {
+		var y = parseInt(ym.slice(0, 4), 10), m = parseInt(ym.slice(5, 7), 10);
+		return ym + "-" + String(new Date(y, m, 0).getDate()).padStart(2, "0");
+	},
+
+	months_view: function (d) {
+		var entries = d.entries || [];
+		var today = frappe.datetime.get_today();
+		var start = d.from_date.slice(0, 7);
+		var end = (d.to_date < today ? d.to_date : today).slice(0, 7);
+		entries.forEach(function (e) { if (e.posting_date.slice(0, 7) > end) end = e.posting_date.slice(0, 7); });
+		if (end < start) end = start;
+
+		var months = [], y = parseInt(start.slice(0, 4), 10), m = parseInt(start.slice(5, 7), 10);
+		while (true) {
+			var key = y + "-" + String(m).padStart(2, "0");
+			if (key > end) break;
+			months.push({ key: key, dr: 0, cr: 0, n: 0 });
+			if (++m > 12) { m = 1; y++; }
+		}
+		var idx = {};
+		months.forEach(function (mo, i) { idx[mo.key] = i; });
+		entries.forEach(function (e) {
+			var mo = months[idx[e.posting_date.slice(0, 7)]];
+			if (mo) { mo.dr += e.debit; mo.cr += e.credit; mo.n++; }
+		});
+
 		var bal = d.opening, dr_t = 0, cr_t = 0;
+		var peak = Math.max.apply(null, months.map(function (mo) { return Math.max(mo.dr, mo.cr); }).concat([1]));
+		var q = new URLSearchParams(window.location.search);
+		var body = months.map(function (mo, i) {
+			var open = bal;
+			bal += mo.dr - mo.cr; dr_t += mo.dr; cr_t += mo.cr;
+			q.set("month", mo.key);
+			var href = "/app/fs-explorer?" + q.toString();
+			var bars = `<div class="mv"><div class="mv-dr" style="width:${(mo.dr / peak * 100).toFixed(1)}%"></div></div>
+				<div class="mv"><div class="mv-cr" style="width:${(mo.cr / peak * 100).toFixed(1)}%"></div></div>`;
+			return `<tr class="click ${i % 2 ? "alt" : ""} ${mo.n ? "" : "quiet"}" data-href="${href}">
+				<td><a data-fsx href="${href}" class="name">${fsx.month_label(mo.key)}</a></td>
+				<td class="num">${mo.n ? `<span class="fsx-pill p-blue">${mo.n}</span>` : '<span class="muted">—</span>'}</td>
+				<td class="num muted">${fsx.bal(open)}</td>
+				<td class="num dr">${mo.dr ? fsx.amt(mo.dr) : ""}</td>
+				<td class="num cr">${mo.cr ? fsx.amt(mo.cr) : ""}</td>
+				<td class="bars">${bars}</td>
+				<td class="num strong">${fsx.bal(bal)}</td>
+				<td class="go">›</td>
+			</tr>`;
+		}).join("");
+
+		return fsx.cards([
+			{ k: __("Opening Balance"), v: "₹ " + fsx.bal(d.opening), cls: "c1" },
+			{ k: __("Total Debit"), v: "₹ " + fsx.amt(dr_t), cls: "c2" },
+			{ k: __("Total Credit"), v: "₹ " + fsx.amt(cr_t), cls: "c3" },
+			{ k: __("Closing Balance"), v: "₹ " + fsx.bal(bal), cls: bal > 0 ? "c5" : "c4" },
+		]) + `<div class="fsx-panel"><table class="fsx-t months">
+			<thead><tr><th>${__("Month")}</th><th class="num">${__("Entries")}</th><th class="num">${__("Opening")}</th>
+				<th class="num">${__("Debit")}</th><th class="num">${__("Credit")}</th><th>${__("Movement")}</th>
+				<th class="num">${__("Closing")}</th><th></th></tr></thead>
+			<tbody>${body}</tbody>
+			<tfoot><tr><td colspan="3">${__("Total")}</td><td class="num">${fsx.amt(dr_t)}</td><td class="num">${fsx.amt(cr_t)}</td>
+				<td></td><td class="num">${fsx.bal(bal)}</td><td></td></tr></tfoot>
+		</table>
+		<div class="fsx-note">${__("Click a month to see its transactions")} · <span class="lg dr-l"></span> ${__("Debit")} &nbsp; <span class="lg cr-l"></span> ${__("Credit")}</div></div>`;
+	},
+
+	ledger_view: function (d) {
+		var month = fsx.args().month;
+		var mode = month ? "all" : fsx.ledger_mode();
+		var toggle = month ? "" : fsx.mode_toggle(mode);
+		if (mode === "month") return toggle + fsx.months_view(d);
+
+		var entries = d.entries || [], opening = d.opening;
+		if (month) {
+			entries.forEach(function (e) { if (e.posting_date.slice(0, 7) < month) opening += e.debit - e.credit; });
+			entries = entries.filter(function (e) { return e.posting_date.slice(0, 7) === month; });
+		}
+		var bal = opening, dr_t = 0, cr_t = 0;
 		var is_customer = d.party_type === "Customer";
-		var rows = (d.entries || []).map(function (e, i) {
+		var rows = entries.map(function (e, i) {
 			bal += e.debit - e.credit; dr_t += e.debit; cr_t += e.credit;
 			var label = e.voucher_type, cls = fsx.vclass(e.voucher_type);
 			if (e.voucher_type === "Sales Invoice" && e.credit > 0 && !e.debit) { label = __("Credit Note"); cls = "v-cn"; }
@@ -418,12 +521,13 @@ var fsx = {
 			</tr>`;
 		}).join("");
 
-		var open_row = d.fs === "pl" ? "" : `<tr class="open"><td class="nowrap">${fsx.dmy(d.from_date)}</td><td></td><td>${__("Opening Balance")}</td>
-			<td class="num">${d.opening > 0 ? fsx.amt(d.opening) : ""}</td><td class="num">${d.opening < 0 ? fsx.amt(-d.opening) : ""}</td>
-			<td class="num">${fsx.bal(d.opening)}</td></tr>`;
+		var open_row = d.fs === "pl" && !month ? "" : `<tr class="open"><td class="nowrap">${fsx.dmy(month ? month + "-01" : d.from_date)}</td><td></td><td>${month ? __("Balance brought forward") : __("Opening Balance")}</td>
+			<td class="num">${opening > 0 ? fsx.amt(opening) : ""}</td><td class="num">${opening < 0 ? fsx.amt(-opening) : ""}</td>
+			<td class="num">${fsx.bal(opening)}</td></tr>`;
+		var close_date = month ? fsx.month_end(month) : d.to_date;
 
-		return fsx.cards([
-			{ k: __("Opening Balance"), v: "₹ " + fsx.bal(d.opening), cls: "c1" },
+		return toggle + fsx.cards([
+			{ k: __("Opening Balance"), v: "₹ " + fsx.bal(opening), cls: "c1" },
 			{ k: __("Total Debit"), v: "₹ " + fsx.amt(dr_t), cls: "c2" },
 			{ k: __("Total Credit"), v: "₹ " + fsx.amt(cr_t), cls: "c3" },
 			{ k: __("Closing Balance"), v: "₹ " + fsx.bal(bal), cls: bal > 0 ? "c5" : "c4" },
@@ -433,7 +537,7 @@ var fsx = {
 			<tbody>${open_row}${rows || `<tr><td colspan="6" class="muted center">${__("No transactions in this period.")}</td></tr>`}</tbody>
 			<tfoot>
 				<tr class="tot"><td colspan="3">${__("Transaction Total")}</td><td class="num">${fsx.amt(dr_t)}</td><td class="num">${fsx.amt(cr_t)}</td><td></td></tr>
-				<tr><td colspan="3">${__("Closing Balance as on")} ${fsx.dmy(d.to_date)}</td>
+				<tr><td colspan="3">${__("Closing Balance as on")} ${fsx.dmy(close_date)}</td>
 					<td class="num">${bal > 0 ? fsx.amt(bal) : ""}</td><td class="num">${bal < 0 ? fsx.amt(-bal) : ""}</td><td class="num">${fsx.bal(bal)}</td></tr>
 			</tfoot>
 		</table>
@@ -450,7 +554,7 @@ var fsx = {
 		if (!fsx.data) return;
 		var origin = window.location.origin;
 		var inner = fsx.$body.clone();
-		inner.find(".fsx-crumbs, .fsx-toolbar, .go").remove();
+		inner.find(".fsx-crumbs, .fsx-toolbar, .fsx-mode, .go").remove();
 		inner.find("tr").show();
 		inner.find("a").each(function () {
 			var h = $(this).attr("href") || "";
@@ -585,6 +689,21 @@ var fsx = {
 		.dr-t { background:#fff1f2; color:#be123c; } .cr-t { background:#f0fdf4; color:#15803d; }
 
 		.fsx-note { padding:10px 14px; font-size:13px; color:#94a3b8; }
+
+		.fsx-mode { display:flex; align-items:center; gap:6px; margin:0 0 14px; }
+		.fsx-mode .lbl { font-size:12px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:.8px; margin-right:4px; }
+		.fsx-mode button { border:1px solid #cbd5e1; background:#fff; color:#334155; border-radius:20px; padding:8px 18px;
+		                   font-size:14px; font-weight:600; cursor:pointer; }
+		.fsx-mode button:hover { background:#f1f5f9; }
+		.fsx-mode button.on { background:#2563eb; border-color:#2563eb; color:#fff; box-shadow:0 2px 8px rgba(37,99,235,.25); }
+		.fsx-t.months tr.quiet td { color:#94a3b8; }
+		.fsx-t.months tr.quiet .name { color:#64748b; font-weight:500; }
+		.fsx-t .bars { width:170px; }
+		.fsx .mv { height:7px; background:#f1f5f9; border-radius:4px; overflow:hidden; margin:2px 0; }
+		.fsx .mv-dr { height:100%; background:#60a5fa; border-radius:4px; }
+		.fsx .mv-cr { height:100%; background:#4ade80; border-radius:4px; }
+		.fsx .lg { display:inline-block; width:12px; height:7px; border-radius:3px; vertical-align:middle; }
+		.fsx .dr-l { background:#60a5fa; } .fsx .cr-l { background:#4ade80; }
 
 		table.fsx-tb { width:100%; border-collapse:collapse; table-layout:fixed; min-width:760px; }
 		.fsx-tb col.ca { width:170px; }
