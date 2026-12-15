@@ -100,6 +100,7 @@ var fsx = {
 			party: q.get("party") || "",
 			account_type: q.get("account_type") || "",
 			month: /^\d{4}-\d{2}$/.test(q.get("month") || "") ? q.get("month") : "",
+			report: q.get("report") || "",
 		};
 	},
 
@@ -119,7 +120,8 @@ var fsx = {
 
 	render: function () {
 		var a = fsx.args();
-		delete a.month; // month only filters the loaded ledger on the client
+		// Ledgers filter by month on the client; the monthly purchase report needs it on the server
+		if (!a.report) delete a.month;
 		fsx.$body.html('<div class="fsx-loading">' + __("Loading…") + "</div>");
 		frappe.call({
 			method: "erpnext.accounts.page.fs_explorer.fs_explorer.get_view",
@@ -142,7 +144,9 @@ var fsx = {
 
 	view: function (d) {
 		var base = { company: d.company, fs: d.fs, from_date: d.from_date, to_date: d.to_date };
-		var body = d.view === "tbook" ? fsx.tbook_view(d, base)
+		var body = d.view === "mmonths" ? fsx.mmonths_view(d, base)
+			: d.view === "mmonth" ? fsx.mmonth_view(d, base)
+			: d.view === "tbook" ? fsx.tbook_view(d, base)
 			: d.view === "accounts" ? fsx.accounts_view(d, base)
 			: d.view === "parties" ? fsx.parties_view(d, base)
 			: fsx.ledger_view(d, base);
@@ -154,14 +158,16 @@ var fsx = {
 	render_nav: function (d) {
 		var base = { company: d.company, fs: "bs", from_date: d.from_date, to_date: d.to_date };
 		var on_party = d.view === "parties" || (d.view === "ledger" && d.party);
-		var active = on_party
-			? ((d.account_type || (d.party_type === "Supplier" ? "Payable" : "Receivable")) === "Payable" ? "ap" : "ar")
+		var active = d.report ? (d.kind === "sales" ? "sm" : "pm")
+			: on_party ? ((d.account_type || (d.party_type === "Supplier" ? "Payable" : "Receivable")) === "Payable" ? "ap" : "ar")
 			: d.fs;
 		var items = [
 			{ key: "bs", icon: "📘", label: __("Balance Sheet"), href: fsx.url(base) },
 			{ key: "pl", icon: "📗", label: __("Profit & Loss"), href: fsx.url(Object.assign({}, base, { fs: "pl" })) },
 			{ key: "ar", icon: "👥", label: __("Accounts Receivable"), href: fsx.url(base, { account_type: "Receivable" }) },
 			{ key: "ap", icon: "🏭", label: __("Accounts Payable"), href: fsx.url(base, { account_type: "Payable" }) },
+			{ key: "sm", icon: "🧾", label: __("Monthly Sales"), href: fsx.url(base, { report: "sales_months" }) },
+			{ key: "pm", icon: "📦", label: __("Monthly Purchases"), href: fsx.url(base, { report: "purchase_months" }) },
 		];
 		fsx.$shell.find(".fsx-nav").html(items.map(function (i) {
 			return `<a data-fsx class="fsx-navitem ${i.key === active ? "on" : ""}" href="${i.href}"><span class="ic">${i.icon}</span>${i.label}</a>`;
@@ -246,6 +252,15 @@ var fsx = {
 
 	crumbs: function (d, base) {
 		var root = d.fs === "pl" ? __("Profit & Loss") : __("Balance Sheet");
+		if (d.report) {
+			var cfg = fsx.MONTHLY[d.kind];
+			var rlabel = cfg.icon + " " + __(cfg.label);
+			var rhref = fsx.url(base, { report: d.kind + "_months" });
+			var parts = d.view === "mmonth"
+				? [`<a data-fsx href="${rhref}">${rlabel}</a>`, `<span class="cur">📅 ${fsx.month_label(d.month)}</span>`]
+				: [`<span class="cur">${rlabel}</span>`];
+			return `<div class="fsx-crumbs">${parts.join('<span class="sep">›</span>')}</div>`;
+		}
 		var month = d.view === "ledger" ? fsx.args().month : "";
 		var items = [`<a data-fsx href="${fsx.url(base)}">🏠 ${root}</a>`];
 		(d.crumbs || []).forEach(function (c, i) {
@@ -258,17 +273,20 @@ var fsx = {
 	},
 
 	hero: function (d) {
-		var month = d.view === "ledger" ? fsx.args().month : "";
-		var period = month
+		var month = d.view === "ledger" ? fsx.args().month : (d.view === "mmonth" ? d.month : "");
+		var period = d.view === "mmonths"
+			? fsx.dmy(d.from_date) + " &nbsp;to&nbsp; " + fsx.dmy(d.to_date)
+			: month
 			? fsx.dmy(month + "-01") + " &nbsp;to&nbsp; " + fsx.dmy(fsx.month_end(month))
 			: d.fs === "pl"
 			? fsx.dmy(d.from_date) + " &nbsp;to&nbsp; " + fsx.dmy(d.to_date)
 			: __("As on") + " " + fsx.dmy(d.to_date);
-		var kind = { tbook: __("Traditional View"), accounts: __("Accounts"), parties: d.account_type === "Payable" ? __("Creditors") : __("Debtors"), ledger: __("Ledger Statement") }[d.view];
+		var mcfg = d.kind ? fsx.MONTHLY[d.kind] : {};
+		var kind = { mmonths: __(mcfg.heading || ""), mmonth: __(mcfg.level || ""), tbook: __("Traditional View"), accounts: __("Accounts"), parties: d.account_type === "Payable" ? __("Creditors") : __("Debtors"), ledger: __("Ledger Statement") }[d.view];
 		return `<div class="fsx-hero">
 			<div>
 				<div class="kind">${kind}</div>
-				<div class="title">${fsx.esc(d.title)}</div>
+				<div class="title">${fsx.esc(d.view === "mmonth" ? d.title + " — " + fsx.month_label(d.month) : d.title)}</div>
 				${d.tax_id ? `<div class="sub">GSTIN: ${fsx.esc(d.tax_id)}</div>` : ""}
 			</div>
 			<div class="right">
@@ -282,6 +300,126 @@ var fsx = {
 		return `<div class="fsx-cards">${list.map(function (c) {
 			return `<div class="fsx-card ${c.cls}"><div class="k">${c.k}</div><div class="v">${c.v}</div>${c.s ? `<div class="s">${c.s}</div>` : ""}</div>`;
 		}).join("")}</div>`;
+	},
+
+	// Labels per monthly report; balances are natural sign (positive = owed), shown Dr for sales and Cr for purchases
+	MONTHLY: {
+		sales: {
+			label: "Monthly Sales", icon: "🧾", heading: "Accounts Receivable · Month-wise", level: "Customer-wise Sales",
+			invoiced: "Sales", returns: "Credit Notes / Adj.", returns_col: "Cr. Notes", settled: "Received", other: "Other debits (refunds / journals)",
+			party: "Customer", parties: "customers", account_type: "Receivable", out: "Receivable Outstanding",
+			settled_card: "Received from Customers", inv_cls: "sal", bar: "mv-sal", legend: "sal-l",
+			note_out: "receivable from customer", empty: "No sales or receipts in this month.",
+		},
+		purchase: {
+			label: "Monthly Purchases", icon: "📦", heading: "Accounts Payable · Month-wise", level: "Supplier-wise Purchases",
+			invoiced: "Purchases", returns: "Returns / Adj.", returns_col: "Returns", settled: "Paid", other: "Other credits (refunds / journals)",
+			party: "Supplier", parties: "suppliers", account_type: "Payable", out: "Payable Outstanding",
+			settled_card: "Paid to Suppliers", inv_cls: "pur", bar: "mv-pur", legend: "pur-l",
+			note_out: "payable to supplier", empty: "No purchases or payments to suppliers in this month.",
+		},
+	},
+
+	mbal: function (kind, v) {
+		return kind === "purchase" ? fsx.cr(v) : fsx.bal(v);
+	},
+
+	mmonths_view: function (d, base) {
+		var cfg = fsx.MONTHLY[d.kind];
+		var today = frappe.datetime.get_today();
+		var start = d.from_date.slice(0, 7);
+		var end = (d.to_date < today ? d.to_date : today).slice(0, 7);
+		var by = {};
+		(d.months || []).forEach(function (m) { by[m.month] = m; if (m.month > end) end = m.month; });
+		if (end < start) end = start;
+
+		var months = [], y = parseInt(start.slice(0, 4), 10), mo = parseInt(start.slice(5, 7), 10);
+		while (true) {
+			var key = y + "-" + String(mo).padStart(2, "0");
+			if (key > end) break;
+			months.push(by[key] || { month: key, invoiced: 0, returns: 0, settled: 0, other: 0, parties: 0, invoices: 0 });
+			if (++mo > 12) { mo = 1; y++; }
+		}
+
+		var bal = d.opening, t = { inv: 0, ret: 0, set: 0, oth: 0, n: 0 };
+		var peak = Math.max.apply(null, months.map(function (m) { return Math.max(m.invoiced, m.settled); }).concat([1]));
+		var body = months.map(function (m, i) {
+			var open = bal;
+			bal += m.invoiced - m.returns - m.settled + m.other;
+			t.inv += m.invoiced; t.ret += m.returns; t.set += m.settled; t.oth += m.other; t.n += m.invoices;
+			var active = m.invoiced || m.returns || m.settled || m.other;
+			var href = fsx.url(base, { report: d.kind + "_month", month: m.month });
+			return `<tr class="click ${i % 2 ? "alt" : ""} ${active ? "" : "quiet"}" data-href="${href}">
+				<td><a data-fsx href="${href}" class="name">${fsx.month_label(m.month)}</a></td>
+				<td class="num">${m.invoices ? `<span class="fsx-pill p-blue">${m.invoices}</span>` : '<span class="muted">—</span>'}</td>
+				<td class="num">${m.parties ? `<span class="fsx-pill p-pink">${m.parties}</span>` : '<span class="muted">—</span>'}</td>
+				<td class="num muted">${fsx.mbal(d.kind, open)}</td>
+				<td class="num ${cfg.inv_cls}">${m.invoiced ? fsx.amt(m.invoiced) : ""}</td>
+				<td class="num ret">${m.returns ? fsx.amt(m.returns) : ""}</td>
+				<td class="num cr">${m.settled ? fsx.amt(m.settled) : ""}</td>
+				<td class="bars"><div class="mv"><div class="${cfg.bar}" style="width:${(m.invoiced / peak * 100).toFixed(1)}%"></div></div>
+					<div class="mv"><div class="mv-cr" style="width:${(m.settled / peak * 100).toFixed(1)}%"></div></div></td>
+				<td class="num strong">${fsx.mbal(d.kind, bal)}</td>
+				<td class="go">›</td>
+			</tr>`;
+		}).join("");
+
+		return fsx.cards([
+			{ k: __("Total") + " " + __(cfg.invoiced), v: "₹ " + fsx.amt(t.inv), s: t.n + " " + __("invoices"), cls: d.kind === "sales" ? "c2" : "c1" },
+			{ k: __(cfg.settled_card), v: "₹ " + fsx.amt(t.set), cls: "c3" },
+			{ k: __(cfg.returns), v: "₹ " + fsx.amt(t.ret), cls: "c4" },
+			{ k: __(cfg.out), v: "₹ " + fsx.mbal(d.kind, bal), s: __("Opening") + " ₹ " + fsx.amt(d.opening), cls: "c5" },
+		]) + `<div class="fsx-panel"><table class="fsx-t months">
+			<thead><tr><th>${__("Month")}</th><th class="num">${__("Invoices")}</th><th class="num">${__(cfg.parties.charAt(0).toUpperCase() + cfg.parties.slice(1))}</th>
+				<th class="num">${__("Opening")}</th><th class="num">${__(cfg.invoiced)}</th><th class="num">${__(cfg.returns_col)}</th>
+				<th class="num">${__(cfg.settled)}</th><th>${__("Movement")}</th><th class="num">${__("Outstanding")}</th><th></th></tr></thead>
+			<tbody>${body}</tbody>
+			<tfoot><tr><td colspan="4">${__("Total")}</td><td class="num">${fsx.amt(t.inv)}</td><td class="num">${fsx.amt(t.ret)}</td>
+				<td class="num">${fsx.amt(t.set)}</td><td></td><td class="num">${fsx.mbal(d.kind, bal)}</td><td></td></tr></tfoot>
+		</table>
+		<div class="fsx-note">${__("Click a month to see")} ${__(cfg.party.toLowerCase())}-${__("wise details")} · <span class="lg ${cfg.legend}"></span> ${__(cfg.invoiced)} &nbsp; <span class="lg cr-l"></span> ${__(cfg.settled)}
+			${t.oth ? " · " + __(cfg.other) + ": ₹ " + fsx.amt(t.oth) : ""}</div></div>`;
+	},
+
+	mmonth_view: function (d, base) {
+		var cfg = fsx.MONTHLY[d.kind];
+		var rows = d.parties || [];
+		if (!rows.length) return fsx.empty(__(cfg.empty));
+		var t = { inv: 0, ret: 0, set: 0, c: 0 };
+		var body = rows.map(function (s, i) {
+			t.inv += s.invoiced; t.ret += s.returns; t.set += s.settled; t.c += s.closing;
+			var href = fsx.url(Object.assign({}, base, { fs: "bs" }), { account_type: cfg.account_type, party_type: s.party_type, party: s.party, month: d.month });
+			return `<tr class="click ${i % 2 ? "alt" : ""}" data-href="${href}" data-search="${fsx.esc((s.party_name + " " + s.party).toLowerCase())}">
+				<td class="muted">${i + 1}</td>
+				<td><a data-fsx href="${href}" class="name">${fsx.esc(s.party_name)}</a>
+					${s.party_name !== s.party ? `<div class="muted small">${fsx.esc(s.party)}</div>` : ""}</td>
+				<td class="num">${s.invoices ? `<span class="fsx-pill p-blue">${s.invoices}</span>` : '<span class="muted">—</span>'}</td>
+				<td class="num muted">${fsx.mbal(d.kind, s.opening)}</td>
+				<td class="num ${cfg.inv_cls}">${s.invoiced ? fsx.amt(s.invoiced) : ""}</td>
+				<td class="num ret">${s.returns ? fsx.amt(s.returns) : ""}</td>
+				<td class="num cr">${s.settled ? fsx.amt(s.settled) : ""}</td>
+				<td class="num strong">${fsx.mbal(d.kind, s.closing)}</td>
+				<td class="go">›</td>
+			</tr>`;
+		}).join("");
+
+		return fsx.cards([
+			{ k: __(cfg.invoiced), v: "₹ " + fsx.amt(t.inv), s: rows.length + " " + __(cfg.parties), cls: d.kind === "sales" ? "c2" : "c1" },
+			{ k: __(cfg.settled), v: "₹ " + fsx.amt(t.set), cls: "c3" },
+			{ k: __(cfg.returns), v: "₹ " + fsx.amt(t.ret), cls: "c4" },
+			{ k: __("Outstanding at Month End"), v: "₹ " + fsx.mbal(d.kind, t.c), cls: "c5" },
+		]) + `<div class="fsx-panel">
+			<div class="fsx-toolbar"><input class="fsx-search" type="search" placeholder="🔍 ${__("Search")} ${__(cfg.party.toLowerCase())}…"></div>
+			<table class="fsx-t">
+				<thead><tr><th>#</th><th>${__(cfg.party)}</th><th class="num">${__("Invoices")}</th><th class="num">${__("Opening")}</th>
+					<th class="num">${__(cfg.invoiced)}</th><th class="num">${__(cfg.returns_col)}</th><th class="num">${__(cfg.settled)}</th>
+					<th class="num">${__("Outstanding")}</th><th></th></tr></thead>
+				<tbody>${body}</tbody>
+				<tfoot><tr><td colspan="4">${__("Total")}</td><td class="num">${fsx.amt(t.inv)}</td><td class="num">${fsx.amt(t.ret)}</td>
+					<td class="num">${fsx.amt(t.set)}</td><td class="num">${fsx.mbal(d.kind, t.c)}</td><td></td></tr></tfoot>
+			</table>
+			<div class="fsx-note">${__("Outstanding")} = ${__(cfg.note_out)} ${__("as on")} ${fsx.dmy(d.month_end)} · ${__("Click a")} ${__(cfg.party.toLowerCase())} ${__("to open their ledger for this month")}</div>
+		</div>`;
 	},
 
 	tbook_view: function (d, base) {
@@ -586,6 +724,10 @@ var fsx = {
 		if (!v) return "0.00";
 		return fsx.amt(v) + (v > 0 ? ' <span class="drcr dr-t">Dr</span>' : ' <span class="drcr cr-t">Cr</span>');
 	},
+	// For credit-natured figures (credit - debit): positive = Cr (owed to supplier), negative = Dr (advance)
+	cr: function (v) {
+		return fsx.bal(-flt(v));
+	},
 	dmy: function (d) {
 		if (!d) return "";
 		var p = String(d).slice(0, 10).split("-");
@@ -696,14 +838,21 @@ var fsx = {
 		                   font-size:14px; font-weight:600; cursor:pointer; }
 		.fsx-mode button:hover { background:#f1f5f9; }
 		.fsx-mode button.on { background:#2563eb; border-color:#2563eb; color:#fff; box-shadow:0 2px 8px rgba(37,99,235,.25); }
+		.fsx-t.months td:first-child { white-space:nowrap; }
 		.fsx-t.months tr.quiet td { color:#94a3b8; }
 		.fsx-t.months tr.quiet .name { color:#64748b; font-weight:500; }
-		.fsx-t .bars { width:170px; }
+		.fsx-t .bars { width:130px; }
 		.fsx .mv { height:7px; background:#f1f5f9; border-radius:4px; overflow:hidden; margin:2px 0; }
 		.fsx .mv-dr { height:100%; background:#60a5fa; border-radius:4px; }
 		.fsx .mv-cr { height:100%; background:#4ade80; border-radius:4px; }
 		.fsx .lg { display:inline-block; width:12px; height:7px; border-radius:3px; vertical-align:middle; }
 		.fsx .dr-l { background:#60a5fa; } .fsx .cr-l { background:#4ade80; }
+		.fsx .mv-pur { height:100%; background:#fb923c; border-radius:4px; } .fsx .pur-l { background:#fb923c; }
+		.fsx-t .pur { color:#c2410c; font-weight:600; }
+		.fsx .mv-sal { height:100%; background:#60a5fa; border-radius:4px; } .fsx .sal-l { background:#60a5fa; }
+		.fsx-t .sal { color:#1d4ed8; font-weight:600; }
+		.fsx-t .ret { color:#7c3aed; }
+		.p-pink { background:#fdf2f8; color:#be185d; }
 
 		table.fsx-tb { width:100%; border-collapse:collapse; table-layout:fixed; min-width:760px; }
 		.fsx-tb col.ca { width:170px; }

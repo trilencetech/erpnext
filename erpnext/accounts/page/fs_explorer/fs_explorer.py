@@ -11,7 +11,7 @@ PARTY_NAME_FIELD = {"Customer": "customer_name", "Supplier": "supplier_name", "E
 
 @frappe.whitelist()
 def get_view(company, fs="bs", from_date=None, to_date=None, account=None, party_type=None, party=None,
-             account_type=None):
+             account_type=None, report=None, month=None):
 	if not frappe.has_permission("GL Entry", "read"):
 		frappe.throw(_("Not permitted to view ledger entries"), frappe.PermissionError)
 
@@ -30,6 +30,15 @@ def get_view(company, fs="bs", from_date=None, to_date=None, account=None, party
 		abbr=frappe.get_cached_value("Company", company, "abbr") or "",
 		currency=frappe.get_cached_value("Company", company, "default_currency") or "INR",
 	)
+
+	if report:
+		kind, _sep, level = report.rpartition("_")
+		if kind not in MONTHLY or level not in ("months", "month"):
+			frappe.throw(_("Unknown report {0}").format(report))
+		out = frappe._dict(company=company, fs=ctx.fs, abbr=ctx.abbr, currency=ctx.currency, report=report, kind=kind,
+		                   from_date=str(ctx.from_date), to_date=str(ctx.to_date), crumbs=[])
+		out.update(_monthly(ctx, kind) if level == "months" else _monthly_parties(ctx, kind, month))
+		return out
 
 	if not account and account_type in PARTY_ACCOUNT_TYPES:
 		account = _party_root_account(company, account_type)
@@ -163,6 +172,128 @@ def _party_name(party_type, party):
 
 
 # ── views ─────────────────────────────────────────────────────────────────────
+
+# ── monthly sales / purchases (Accounts Receivable / Payable) ────────────────
+#
+# Built from GL on the party ledgers so it agrees with the customer / supplier ledgers.
+# "main" is the side the invoice posts to the party account (debit for sales, credit for purchases):
+#   invoiced = invoice postings on the main side, returns = invoice postings on the other side (credit / debit notes),
+#   settled  = other vouchers on the other side (receipts / payments), other = other vouchers on the main side (refunds).
+# Balances are shown in the natural sign: positive = customer owes us / we owe the supplier.
+
+MONTHLY = {
+	"sales": dict(account_type="Receivable", voucher="Sales Invoice", main="debit", contra="credit",
+	              title="Monthly Sales", level_title="Sales"),
+	"purchase": dict(account_type="Payable", voucher="Purchase Invoice", main="credit", contra="debit",
+	                 title="Monthly Purchases", level_title="Purchases"),
+}
+
+
+def _monthly_split(cfg, cond):
+	m, c = cfg["main"], cfg["contra"]
+	return f"""
+		SUM(CASE WHEN {cond} AND gle.voucher_type = %(inv_vt)s THEN gle.{m} ELSE 0 END)  AS invoiced,
+		SUM(CASE WHEN {cond} AND gle.voucher_type = %(inv_vt)s THEN gle.{c} ELSE 0 END)  AS returns,
+		SUM(CASE WHEN {cond} AND gle.voucher_type != %(inv_vt)s THEN gle.{c} ELSE 0 END) AS settled,
+		SUM(CASE WHEN {cond} AND gle.voucher_type != %(inv_vt)s THEN gle.{m} ELSE 0 END) AS other,
+		COUNT(DISTINCT CASE WHEN {cond} AND gle.voucher_type = %(inv_vt)s AND gle.{m} > 0 THEN gle.voucher_no END) AS invoices
+	"""
+
+
+def _party_leaves(company, account_type):
+	return [a.name for a in frappe.get_all(
+		"Account", filters={"company": company, "account_type": account_type, "is_group": 0}, fields=["name"])]
+
+
+def _monthly(ctx, kind):
+	cfg = MONTHLY[kind]
+	leaves = _party_leaves(ctx.company, cfg["account_type"])
+	base = dict(view="mmonths", title=_(cfg["title"]), opening=0.0, months=[])
+	if not leaves:
+		return base
+	params = _params(ctx, accounts=tuple(leaves), inv_vt=cfg["voucher"])
+	opening = frappe.db.sql(
+		f"""
+		SELECT COALESCE(SUM({cfg["main"]} - {cfg["contra"]}), 0) FROM `tabGL Entry`
+		WHERE company = %(company)s AND is_cancelled = 0 AND account IN %(accounts)s
+		  AND (posting_date < %(from_date)s OR (is_opening = 'Yes' AND posting_date <= %(to_date)s))
+		""",
+		params,
+	)[0][0]
+	rows = frappe.db.sql(
+		f"""
+		SELECT DATE_FORMAT(gle.posting_date, '%%Y-%%m') AS ym, {_monthly_split(cfg, "1=1")},
+		       COUNT(DISTINCT gle.party) AS parties
+		FROM `tabGL Entry` gle
+		WHERE gle.company = %(company)s AND gle.is_cancelled = 0 AND gle.is_opening = 'No'
+		  AND gle.account IN %(accounts)s AND gle.posting_date BETWEEN %(from_date)s AND %(to_date)s
+		GROUP BY ym ORDER BY ym
+		""",
+		params,
+		as_dict=True,
+	)
+	base.update(opening=flt(opening, 2), months=[
+		dict(month=r.ym, invoiced=flt(r.invoiced, 2), returns=flt(r.returns, 2), settled=flt(r.settled, 2),
+		     other=flt(r.other, 2), parties=r.parties, invoices=r.invoices)
+		for r in rows
+	])
+	return base
+
+
+def _monthly_parties(ctx, kind, month):
+	import re
+
+	from frappe.utils import get_last_day
+
+	if not re.match(r"^\d{4}-\d{2}$", month or ""):
+		frappe.throw(_("Invalid month"))
+	cfg = MONTHLY[kind]
+	m_start = getdate(month + "-01")
+	m_end = get_last_day(m_start)
+	base = dict(view="mmonth", title=_(cfg["level_title"]), month=month, parties=[],
+	            month_start=str(m_start), month_end=str(m_end))
+	leaves = _party_leaves(ctx.company, cfg["account_type"])
+	if not leaves:
+		return base
+
+	in_month = "gle.posting_date >= %(m_start)s AND gle.is_opening = 'No'"
+	net = f"gle.{cfg['main']} - gle.{cfg['contra']}"
+	rows = frappe.db.sql(
+		f"""
+		SELECT gle.party_type, gle.party,
+		       SUM(CASE WHEN gle.posting_date < %(m_start)s OR gle.is_opening = 'Yes' THEN {net} ELSE 0 END) AS opening,
+		       {_monthly_split(cfg, in_month)},
+		       SUM({net}) AS closing
+		FROM `tabGL Entry` gle
+		WHERE gle.company = %(company)s AND gle.is_cancelled = 0 AND gle.account IN %(accounts)s
+		  AND IFNULL(gle.party, '') != '' AND gle.posting_date <= %(m_end)s
+		GROUP BY gle.party_type, gle.party
+		""",
+		_params(ctx, accounts=tuple(leaves), m_start=m_start, m_end=m_end, inv_vt=cfg["voucher"]),
+		as_dict=True,
+	)
+	rows = [r for r in rows if flt(r.invoiced) or flt(r.returns) or flt(r.settled) or flt(r.other)]
+
+	names = {}
+	by_type = {}
+	for r in rows:
+		by_type.setdefault(r.party_type, []).append(r.party)
+	for ptype, plist in by_type.items():
+		field = PARTY_NAME_FIELD.get(ptype)
+		if field:
+			for d in frappe.get_all(ptype, filters={"name": ["in", plist]}, fields=["name", field]):
+				names[(ptype, d.name)] = d.get(field)
+
+	parties = [
+		dict(party_type=r.party_type, party=r.party, party_name=names.get((r.party_type, r.party)) or r.party,
+		     opening=flt(r.opening, 2), invoiced=flt(r.invoiced, 2), returns=flt(r.returns, 2),
+		     settled=flt(r.settled, 2), other=flt(r.other, 2), closing=flt(r.closing, 2), invoices=r.invoices)
+		for r in rows
+	]
+	parties.sort(key=lambda p: (p["invoiced"], p["settled"]), reverse=True)
+	base["parties"] = parties
+	return base
+
 
 def _tbook(ctx):
 	"""Tally-style two-sided statement: full account tree with balances rolled up to every group."""
