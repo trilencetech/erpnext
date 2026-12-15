@@ -175,9 +175,12 @@ var fsx = {
 			{ key: "sm", icon: "🧾", label: __("Monthly Sales"), href: fsx.url(base, { report: "sales_months" }) },
 			{ key: "pm", icon: "📦", label: __("Monthly Purchases"), href: fsx.url(base, { report: "purchase_months" }) },
 		];
-		fsx.$shell.find(".fsx-nav").html(items.map(function (i) {
+		var $nav = fsx.$shell.find(".fsx-nav").html(items.map(function (i) {
 			return `<a data-fsx class="fsx-navitem ${i.key === active ? "on" : ""}" href="${i.href}"><span class="ic">${i.icon}</span>${i.label}</a>`;
 		}).join(""));
+		// On narrow screens the menu is a sideways-scrolling row; keep the current item in view
+		var on = $nav.find(".on")[0];
+		if (on && $nav[0].scrollWidth > $nav[0].clientWidth) $nav[0].scrollLeft = Math.max(0, on.offsetLeft - 16);
 	},
 
 	load_masters: function () {
@@ -462,14 +465,26 @@ var fsx = {
 			net_card,
 		];
 
-		return fsx.cards(cards) + `<div class="fsx-panel"><table class="fsx-tb">
-			<colgroup><col><col class="ca"><col><col class="ca"></colgroup>
-			<thead><tr><th>${d.left_head}</th><th class="a">${__("Amount")} (₹)</th>
-				<th class="split">${d.right_head}</th><th class="a">${__("Amount")} (₹)</th></tr></thead>
-			<tbody>${body}</tbody>
-			<tfoot><tr><td>${__("Total")}</td><td class="a">${fsx.amt(d.grand)}</td>
-				<td class="split">${__("Total")}</td><td class="a">${fsx.amt(d.grand)}</td></tr></tfoot>
-		</table>
+		// Phones get the two sides stacked one under the other instead of side by side
+		var side = function (head, rows) {
+			return `<table class="fsx-tb one">
+				<colgroup><col><col class="ca"></colgroup>
+				<thead><tr><th>${head}</th><th class="a">${__("Amount")} (₹)</th></tr></thead>
+				<tbody>${rows.map(function (r, i) { return `<tr class="${i % 2 ? "alt" : ""}">${cell(r)}</tr>`; }).join("")}</tbody>
+				<tfoot><tr><td>${__("Total")}</td><td class="a">${fsx.amt(d.grand)}</td></tr></tfoot>
+			</table>`;
+		};
+
+		return fsx.cards(cards) + `<div class="fsx-panel">
+			<div class="tb-desk"><table class="fsx-tb">
+				<colgroup><col><col class="ca"><col><col class="ca"></colgroup>
+				<thead><tr><th>${d.left_head}</th><th class="a">${__("Amount")} (₹)</th>
+					<th class="split">${d.right_head}</th><th class="a">${__("Amount")} (₹)</th></tr></thead>
+				<tbody>${body}</tbody>
+				<tfoot><tr><td>${__("Total")}</td><td class="a">${fsx.amt(d.grand)}</td>
+					<td class="split">${__("Total")}</td><td class="a">${fsx.amt(d.grand)}</td></tr></tfoot>
+			</table></div>
+			<div class="tb-mobile">${side(d.left_head, left)}${side(d.right_head, right)}</div>
 		<div class="fsx-note">${__("Click any account to drill down")} · 👥 = ${__("opens the customer / supplier list")}</div></div>`;
 	},
 
@@ -879,9 +894,36 @@ var fsx = {
 		.fsx-tb tfoot td { background:#dbeafe; color:#1e3a8a; font-weight:800; font-size:16px; padding:14px 16px;
 		                   border-top:2px solid #93c5fd; text-transform:uppercase; letter-spacing:.4px; }
 
-		@media (max-width:700px) {
+		.fsx .tb-mobile { display:none; }
+		.fsx-tb.one { min-width:0; table-layout:auto; }
+		.fsx-tb.one td:nth-child(3) { border-left:none; }
+		.fsx-tb.one + .fsx-tb.one { margin-top:14px; border-top:3px solid #bfdbfe; }
+
+		@media (max-width:760px) {
+			.fsx { font-size:14px; }
+			.fsx-hero { padding:14px 16px; }
 			.fsx-hero .right { text-align:left; }
 			.fsx-hero .title { font-size:21px; }
+			.fsx-hero .co { font-size:14px; }
+			.fsx-cards { grid-template-columns:1fr 1fr; gap:10px; }
+			.fsx-card { padding:10px 12px; }
+			.fsx-card .v { font-size:17px; }
+			.fsx-card .k { font-size:11px; letter-spacing:.4px; }
+			.fsx-crumbs { flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; scrollbar-width:none; }
+			.fsx-mode { flex-wrap:wrap; }
+			.fsx-mode button { padding:7px 13px; font-size:13px; }
+			.fsx .tb-desk { display:none; }
+			.fsx .tb-mobile { display:block; }
+			.fsx-tb td, .fsx-tb thead th { padding:9px 12px; font-size:14px; }
+			.fsx-tb col.ca { width:130px; }
+			/* wide tables scroll sideways with the first column pinned */
+			table.fsx-t { font-size:13.5px; }
+			.fsx-t td, .fsx-t thead th, .fsx-t tfoot td { padding:10px 12px; }
+			.fsx-t td:first-child, .fsx-t th:first-child { position:sticky; left:0; z-index:1; background:#fff; box-shadow:1px 0 0 #eef2f7; }
+			.fsx-t thead th:first-child { background:#dbeafe; }
+			.fsx-t tr.alt td:first-child { background:#f8fafc; }
+			.fsx-t tfoot td:first-child { background:#dbeafe; }
+			.fsx-toolbar .fsx-search { max-width:none; }
 		}`;
 	},
 
@@ -931,10 +973,23 @@ var fsx = {
 		             white-space:nowrap; box-shadow:0 2px 8px rgba(37,99,235,.25); }
 		.fsx-print:hover { background:#1d4ed8; }
 
-		@media (max-width:900px) {
-			.fsx-shell { grid-template-columns:1fr; }
-			.fsx-side { position:static; }
-			.fsx-nav { flex-direction:row; flex-wrap:wrap; }
+		@media (max-width:1024px) {
+			/* minmax(0,1fr): let the column shrink to the screen so wide tables scroll inside their panel */
+			.fsx-shell { grid-template-columns:minmax(0,1fr); gap:14px; }
+			.fsx-side { position:static; display:grid; grid-template-columns:auto minmax(0,1fr) minmax(0,1fr); gap:6px 14px; align-items:end; padding:12px 14px; }
+			.fsx-brand { grid-row:span 2; border-bottom:none; margin:0; padding:0; align-self:center; }
+			.fsx-lbl { margin:0 4px 2px; }
+			.fsx-navlbl { display:none; }
+			.fsx-nav { grid-column:1 / -1; flex-direction:row; flex-wrap:nowrap; overflow-x:auto; gap:6px; padding:6px 0 2px; scrollbar-width:none; }
+			.fsx-navitem { flex:none; padding:9px 13px; font-size:14px; border:1px solid #e2e8f0; border-radius:999px; }
+			.fsx-navitem.on { border-color:#2563eb; }
+		}
+		@media (max-width:760px) {
+			.fsx-side { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+			.fsx-brand { display:none; }
+			.fsx-top { gap:8px; }
+			.fsx-q { padding:10px 14px; font-size:15px; }
+			.fsx-print { padding:10px 14px; font-size:14px; }
 		}`;
 	},
 };

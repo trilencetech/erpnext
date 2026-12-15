@@ -56,8 +56,8 @@
 					<span class="t">Sales vs Purchases · [[ d.fy_name ]]</span>
 					<span class="hub-legend"><span><i style="background:#6366f1"></i>Sales</span><span><i style="background:#f59e0b"></i>Purchases</span></span>
 				</div>
-				<div class="hub-card-b">
-					<svg class="hub-chart" :viewBox="'0 0 ' + chart.w + ' ' + chart.h" preserveAspectRatio="none">
+				<div class="hub-card-b" ref="chartBox">
+					<svg class="hub-chart" :width="chart.w" :height="chart.h" :viewBox="'0 0 ' + chart.w + ' ' + chart.h">
 						<g v-for="t in chart.ticks" :key="'t' + t.y">
 							<line class="grid" :x1="chart.pad" :x2="chart.w" :y1="t.y" :y2="t.y"></line>
 							<text class="ax" x="0" :y="t.y + 4">[[ t.label ]]</text>
@@ -65,7 +65,7 @@
 						<g v-for="(m, i) in chart.bars" :key="m.key">
 							<rect class="bar-s" :x="m.x" :y="m.sy" :width="m.bw" :height="m.sh" rx="4"><title>[[ m.label ]] sales: [[ Hub.money(m.s) ]]</title></rect>
 							<rect class="bar-p" :x="m.x + m.bw + 3" :y="m.py" :width="m.bw" :height="m.ph" rx="4"><title>[[ m.label ]] purchases: [[ Hub.money(m.p) ]]</title></rect>
-							<text class="ax" :x="m.x + m.bw" :y="chart.h - 4" text-anchor="middle">[[ m.label ]]</text>
+							<text v-if="m.showLabel" class="ax" :x="m.x + m.bw" :y="chart.h - 4" text-anchor="middle">[[ m.label ]]</text>
 						</g>
 					</svg>
 				</div>
@@ -107,7 +107,7 @@
 new Vue({
 	el: "#dash",
 	delimiters: ["[[", "]]"],
-	data: { d: null, Hub: Hub },
+	data: { d: null, Hub: Hub, boxW: 0 },
 	computed: {
 		firstName: function () { return (Hub.boot.user_fullname || "").split(" ")[0]; },
 		greeting: function () {
@@ -123,26 +123,41 @@ new Vue({
 			];
 		},
 		chart: function () {
-			var d = this.d, w = 760, h = 260, pad = 56, bottom = 24;
+			// Drawn at the real pixel size of its box, so text never stretches on narrow or wide screens
+			var d = this.d, w = Math.max(280, this.boxW || 760), narrow = w < 520;
+			var h = narrow ? 220 : 260, pad = narrow ? 40 : 56, bottom = 24;
 			var vals = d.months.map(function (m) { return [d.sales_series[m] || 0, d.purchase_series[m] || 0]; });
 			var max = Math.max.apply(null, [].concat.apply([], vals).concat([1]));
 			var step = Math.pow(10, Math.floor(Math.log10(max)));
 			var top = Math.ceil(max / step) * step;
 			var plotH = h - bottom - 10;
-			var slot = (w - pad) / d.months.length, bw = Math.max(6, slot / 2 - 6);
+			var slot = (w - pad) / d.months.length, bw = Math.max(3, Math.min(26, slot / 2 - (narrow ? 3 : 6)));
+			var labelEvery = slot < 34 ? 2 : 1;
 			var y = function (v) { return 10 + plotH - Math.max(0, v) / top * plotH; };
 			var ticks = [0, 0.25, 0.5, 0.75, 1].map(function (f) { return { y: y(top * f), label: Hub.short(top * f).replace("₹ ", "") }; });
 			var bars = d.months.map(function (m, i) {
 				var s = vals[i][0], p = vals[i][1];
-				return { key: m, label: Hub.month(m, true), s: s, p: p, x: pad + i * slot + (slot - 2 * bw - 3) / 2, bw: bw,
+				return { key: m, label: Hub.month(m, true), showLabel: i % labelEvery === 0, s: s, p: p, x: pad + i * slot + (slot - 2 * bw - 3) / 2, bw: bw,
 					sy: y(s), sh: Math.max(0, 10 + plotH - y(s)), py: y(p), ph: Math.max(0, 10 + plotH - y(p)) };
 			});
 			return { w: w, h: h, pad: pad, ticks: ticks, bars: bars };
 		},
 	},
+	methods: {
+		measure: function () {
+			var box = this.$refs.chartBox;
+			if (!box) return;
+			var cs = getComputedStyle(box);
+			this.boxW = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+		},
+	},
 	mounted: function () {
 		var vm = this;
-		Hub.call("get_dashboard", { company: Hub.company() }).then(function (d) { vm.d = d; });
+		Hub.call("get_dashboard", { company: Hub.company() }).then(function (d) {
+			vm.d = d;
+			vm.$nextTick(vm.measure);
+		});
+		window.addEventListener("resize", Hub.debounce(function () { vm.measure(); }, 150));
 	},
 });
 </script>

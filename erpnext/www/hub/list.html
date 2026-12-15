@@ -43,7 +43,7 @@
 		<div v-if="!res" class="hub-loading">Loading…</div>
 		<div v-else-if="!res.rows.length" class="hub-empty"><div class="big">🗂️</div>No documents match these filters.</div>
 		<div v-else class="hub-table-wrap">
-			<table class="hub-table">
+			<table class="hub-table stack">
 				<thead><tr>
 					<th>Number</th><th>{{ 'Supplier' if dt == 'purchase-invoice' else 'Customer' }}</th><th>Date</th>
 					<th v-if="dt !== 'delivery-note'">Due</th>
@@ -56,16 +56,21 @@
 				</tr></thead>
 				<tbody>
 					<tr v-for="r in res.rows" :key="r.name" class="click" @click="open(r, $event)">
-						<td><a class="doc" :href="Hub.url.doc(dt, r.name)">[[ r.name ]]</a><span v-if="r.is_return" class="hub-ret">RETURN</span></td>
-						<td><div class="party">[[ r.party_name || r.party ]]</div><div class="small muted" v-if="r.party_name && r.party_name !== r.party">[[ r.party ]]</div></td>
-						<td>[[ Hub.date(r.posting_date) ]]</td>
-						<td v-if="dt !== 'delivery-note'" :style="overdue(r) ? 'color:#be123c;font-weight:700' : ''">[[ Hub.date(r.due_date) ]]</td>
-						<td v-if="dt === 'purchase-invoice'">[[ r.bill_no || '—' ]]</td>
-						<td v-if="dt === 'delivery-note'">[[ [r.vehicle_no, r.lr_no].filter(Boolean).join(' · ') || '—' ]]</td>
-						<td class="num"><b>[[ Hub.money(r.grand_total) ]]</b></td>
-						<td class="num" v-if="dt !== 'delivery-note'" :style="r.outstanding_amount > 0 ? 'color:#be123c;font-weight:700' : 'color:#94a3b8'">[[ r.docstatus === 1 ? Hub.money(r.outstanding_amount) : '—' ]]</td>
-						<td v-if="dt === 'delivery-note'"><span class="hub-prog"><i :style="'width:' + Math.min(100, r.per_billed || 0) + '%'"></i></span><span class="small">[[ Math.round(r.per_billed || 0) ]]%</span></td>
-						<td><span class="hub-badge" :class="Hub.status(r.status, r.docstatus)">[[ r.status || 'Draft' ]]</span></td>
+						<td class="lead">
+							<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+								<span><a class="doc" :href="Hub.url.doc(dt, r.name)">[[ r.name ]]</a><span v-if="r.is_return" class="hub-ret">RETURN</span></span>
+								<span class="hub-badge hub-only-phone" :class="Hub.status(r.status, r.docstatus)">[[ r.status || 'Draft' ]]</span>
+							</div>
+						</td>
+						<td data-label="{{ 'Supplier' if dt == 'purchase-invoice' else 'Customer' }}"><div><div class="party">[[ r.party_name || r.party ]]</div><div class="small muted" v-if="r.party_name && r.party_name !== r.party">[[ r.party ]]</div></div></td>
+						<td data-label="Date">[[ Hub.date(r.posting_date) ]]</td>
+						<td data-label="Due" v-if="dt !== 'delivery-note'" :style="overdue(r) ? 'color:#be123c;font-weight:700' : ''">[[ Hub.date(r.due_date) ]]</td>
+						<td data-label="Supplier Bill" v-if="dt === 'purchase-invoice'">[[ r.bill_no || '—' ]]</td>
+						<td data-label="Vehicle / LR" v-if="dt === 'delivery-note'">[[ [r.vehicle_no, r.lr_no].filter(Boolean).join(' · ') || '—' ]]</td>
+						<td data-label="Amount" class="num"><b>[[ Hub.money(r.grand_total) ]]</b></td>
+						<td data-label="Outstanding" class="num" v-if="dt !== 'delivery-note'" :style="r.outstanding_amount > 0 ? 'color:#be123c;font-weight:700' : 'color:#94a3b8'">[[ r.docstatus === 1 ? Hub.money(r.outstanding_amount) : '—' ]]</td>
+						<td data-label="Billed" v-if="dt === 'delivery-note'"><span><span class="hub-prog"><i :style="'width:' + Math.min(100, r.per_billed || 0) + '%'"></i></span><span class="small">[[ Math.round(r.per_billed || 0) ]]%</span></span></td>
+						<td data-label="Status" class="hub-hide-phone"><span class="hub-badge" :class="Hub.status(r.status, r.docstatus)">[[ r.status || 'Draft' ]]</span></td>
 					</tr>
 				</tbody>
 			</table>
@@ -87,8 +92,7 @@ new Vue({
 		return {
 			Hub: Hub, dt: DT, res: null, loading: false,
 			txt: q.get("q") || "", status: status,
-			// A status link (e.g. from the dashboard) should show every matching document, not just this year
-			preset: status ? "all" : "fy", from: "", to: "",
+			preset: q.get("range") || "month", from: q.get("from") || "", to: q.get("to") || "",
 			presets: [
 				{ key: "month", label: "This month" }, { key: "last", label: "Last month" },
 				{ key: "fy", label: "This year" }, { key: "all", label: "All" }, { key: "custom", label: "Custom" },
@@ -130,6 +134,8 @@ new Vue({
 			var q = new URLSearchParams({ dt: this.dt });
 			if (this.status) q.set("status", this.status);
 			if (this.txt) q.set("q", this.txt);
+			q.set("range", this.preset);
+			if (this.preset === "custom" && this.from && this.to) { q.set("from", this.from); q.set("to", this.to); }
 			history.replaceState(null, "", "/hub/list?" + q.toString());
 		},
 		reload: function () {

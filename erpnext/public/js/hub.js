@@ -113,6 +113,15 @@
 				location.search = q.toString();
 			});
 		}
+		var burger = document.querySelector(".hub-burger"), top = document.querySelector(".hub-top");
+		if (burger && top) {
+			burger.addEventListener("click", function (e) {
+				e.stopPropagation();
+				var open = top.classList.toggle("nav-open");
+				burger.setAttribute("aria-expanded", open ? "true" : "false");
+				burger.textContent = open ? "✕" : "☰";
+			});
+		}
 		var av = document.querySelector(".hub-avatar"), menu = document.querySelector(".hub-menu");
 		if (av && menu) {
 			av.addEventListener("click", function (e) { e.stopPropagation(); menu.classList.toggle("open"); });

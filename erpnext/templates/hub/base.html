@@ -7,7 +7,7 @@
 
 {% block head_include %}
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261215b">
+<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261216c">
 {% block hub_head %}{% endblock %}
 {% endblock %}
 
@@ -15,6 +15,7 @@
 <div class="hub">
 	<header class="hub-top">
 		<div class="hub-top-in">
+			<button class="hub-burger" type="button" aria-label="Menu" aria-expanded="false">☰</button>
 			<a class="hub-brand" href="/hub">
 				<span class="ic">◆</span>
 				<span><div class="t1">Business Hub</div><div class="t2">Sales · Purchases · Accounts</div></span>
@@ -53,6 +54,6 @@
 <!-- csrf_token -->
 <script>window.HUB_BOOT = {{ hub_boot | json }};</script>
 <script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
-<script src="/assets/erpnext/js/hub.js?v=20261215b"></script>
+<script src="/assets/erpnext/js/hub.js?v=20261216c"></script>
 {% block hub_script %}{% endblock %}
 {% endblock %}
