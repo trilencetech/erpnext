@@ -1,0 +1,69 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_head %}
+<style>
+	/* Company is chosen in the Hub top bar, so hide the Explorer's own selector */
+	.hub .fsx-brand + .fsx-lbl, .hub .fsx-company { display: none; }
+</style>
+{% endblock %}
+
+{% block hub_content %}
+<div id="page-fs-explorer"><div class="page-body"></div></div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+// Minimal desk shims so the Financial Explorer page code runs on a website page
+(function () {
+	frappe.pages = frappe.pages || {};
+	frappe.pages["fs-explorer"] = frappe.pages["fs-explorer"] || {};
+	frappe.ui = frappe.ui || {};
+	frappe.ui.make_app_page = function (o) {
+		return { main: $(o.parent).find(".page-body"), set_title: function (t) { document.title = t + " · Business Hub"; } };
+	};
+	frappe.get_route = function () { return ["fs-explorer"]; };
+	frappe.router = frappe.router || {};
+	frappe.router.slug = frappe.router.slug || function (s) { return String(s || "").toLowerCase().replace(/ /g, "-"); };
+	frappe.datetime = frappe.datetime || {};
+	frappe.datetime.get_today = frappe.datetime.get_today || Hub.today;
+	frappe.defaults = frappe.defaults || {};
+	frappe.defaults.get_user_default = function (k) { return k === "Company" ? Hub.company() : null; };
+	frappe.db = frappe.db || {};
+	frappe.db.get_list = frappe.db.get_list || function (doctype, opts) {
+		return Hub.call("frappe.client.get_list", {
+			doctype: doctype, fields: opts.fields, filters: opts.filters, order_by: opts.order_by,
+			limit_page_length: opts.limit || 100,
+		}).then(function (rows) { return rows || []; });
+	};
+	if (typeof window.flt !== "function") {
+		window.flt = function (v, p) {
+			v = parseFloat(v) || 0;
+			return p == null ? v : Math.round(v * Math.pow(10, p)) / Math.pow(10, p);
+		};
+	}
+
+	// Open in the current company when arriving without one
+	var q = new URLSearchParams(location.search);
+	if (!q.get("company")) {
+		q.set("company", Hub.company());
+		history.replaceState(null, "", "/hub/reports?" + q.toString());
+	}
+})();
+</script>
+<script>
+{{ fsx_js | safe }}
+</script>
+<script>
+(function () {
+	var HUB_DOCS = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note" };
+	fsx.base_path = "/hub/reports";
+	fsx.voucher_url = function (voucher_type, voucher_no) {
+		if (HUB_DOCS[voucher_type]) return Hub.url.doc(HUB_DOCS[voucher_type], voucher_no);
+		return "/app/" + frappe.router.slug(voucher_type) + "/" + encodeURIComponent(voucher_no);
+	};
+	var wrapper = document.getElementById("page-fs-explorer");
+	frappe.pages["fs-explorer"].on_page_load(wrapper);
+	frappe.pages["fs-explorer"].on_page_show(wrapper);
+})();
+</script>
+{% endblock %}

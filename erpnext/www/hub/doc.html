@@ -1,0 +1,184 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_content %}
+<div id="doc" v-cloak>
+	<a class="hub-back" href="/hub/list?dt={{ dt }}">← {{ list_label }}</a>
+	<div v-if="err" class="hub-card hub-empty"><div class="big">🔒</div>[[ err ]]</div>
+	<div v-else-if="!d" class="hub-loading">Loading document…</div>
+	<template v-else>
+		<div class="hub-card hub-dochead">
+			<div>
+				<div class="dt">[[ d.doctype ]]<span v-if="d.is_return"> · Return</span></div>
+				<div class="nm">[[ d.name ]] <span class="hub-badge" :class="Hub.status(d.status, d.docstatus)">[[ d.status || 'Draft' ]]</span></div>
+				<div class="pty"><a :href="ledgerUrl" title="Open ledger in Reports">[[ d.party_name || d.party ]]</a></div>
+				<div class="gst">
+					<span v-if="d.tax_id">GSTIN [[ d.tax_id ]] · </span>[[ d.party_type ]] [[ d.party ]]
+				</div>
+			</div>
+			<div class="amt">
+				<div class="k">Grand Total</div>
+				<div class="v">[[ Hub.money(d.rounded_total) ]]</div>
+				<div class="o" v-if="d.dt !== 'delivery-note' && d.docstatus === 1" :style="d.outstanding > 0 ? 'color:#be123c' : 'color:#047857'">
+					[[ d.outstanding > 0 ? 'Outstanding ' + Hub.money(d.outstanding) : (d.outstanding < 0 ? 'Credit ' + Hub.money(-d.outstanding) : '✓ Fully settled') ]]
+				</div>
+				<div class="o" v-if="d.dt === 'delivery-note'" style="color:#475569">Billed [[ Math.round(d.per_billed) ]]%</div>
+			</div>
+		</div>
+
+		<div class="hub-actions">
+			<select v-model="format" title="Print format">
+				<option v-for="f in formatList" :key="f" :value="f">[[ f ]]</option>
+			</select>
+			<a class="hub-btn primary" :href="printUrl" target="_blank">🖨️ Print</a>
+			<a class="hub-btn" :href="pdfUrl" target="_blank">⬇️ Download PDF</a>
+			<a class="hub-btn soft" :href="d.desk_url" target="_blank">[[ d.can_write ? '✏️ Edit in ERPNext' : '🖥️ Open in ERPNext' ]]</a>
+		</div>
+
+		<div class="hub-docgrid">
+			<div>
+				<div class="hub-card hub-card-b">
+					<div class="hub-facts">
+						<div><div class="k">Date</div><div class="v">[[ Hub.date(d.posting_date) ]]</div></div>
+						<div v-if="d.due_date"><div class="k">Due Date</div><div class="v" :style="overdue ? 'color:#be123c' : ''">[[ Hub.date(d.due_date) ]]</div></div>
+						<div v-if="d.bill_no"><div class="k">Supplier Bill</div><div class="v">[[ d.bill_no ]] <span class="muted small" v-if="d.bill_date">· [[ Hub.date(d.bill_date) ]]</span></div></div>
+						<div v-if="d.po_no"><div class="k">Customer PO</div><div class="v">[[ d.po_no ]]</div></div>
+						<div v-if="d.vehicle_no"><div class="k">Vehicle</div><div class="v">[[ d.vehicle_no ]]</div></div>
+						<div v-if="d.lr_no"><div class="k">LR No</div><div class="v">[[ d.lr_no ]]</div></div>
+						<div v-if="d.transporter"><div class="k">Transporter</div><div class="v">[[ d.transporter ]]</div></div>
+						<div v-if="d.return_against"><div class="k">Return Against</div><div class="v"><a :href="Hub.url.doc(d.dt, d.return_against)">[[ d.return_against ]]</a></div></div>
+						<div v-if="d.total_qty"><div class="k">Total Qty</div><div class="v">[[ d.total_qty ]]</div></div>
+					</div>
+					<div v-if="address" style="margin-top:16px">
+						<div class="hub-facts"><div><div class="k">Address</div><div class="v" style="font-weight:500;color:#475569;white-space:pre-line">[[ address ]]</div></div></div>
+					</div>
+				</div>
+
+				<div class="hub-card">
+					<div class="hub-card-h"><span class="t">Items</span><span class="muted small">[[ d.items.length ]] line[[ d.items.length === 1 ? '' : 's' ]]</span></div>
+					<div class="hub-table-wrap">
+						<table class="hub-table" style="min-width:620px">
+							<thead><tr><th>#</th><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+							<tbody>
+								<tr v-for="(it, i) in d.items" :key="i">
+									<td class="muted">[[ i + 1 ]]</td>
+									<td>
+										<div class="hub-item-name">[[ it.item_name || it.item_code ]]</div>
+										<div class="hub-item-code">[[ it.item_code ]]<span v-if="it.hsn"> · HSN [[ it.hsn ]]</span></div>
+										<div class="small" v-if="it.delivery_note"><a :href="Hub.url.doc('delivery-note', it.delivery_note)">🚚 [[ it.delivery_note ]]</a></div>
+									</td>
+									<td class="num">[[ it.qty ]] <span class="muted small">[[ it.uom ]]</span></td>
+									<td class="num">[[ Hub.money(it.rate) ]]</td>
+									<td class="num"><b>[[ Hub.money(it.amount) ]]</b></td>
+								</tr>
+							</tbody>
+							<tfoot><tr><td colspan="4" style="text-align:right">Items total</td><td class="num">[[ Hub.money(d.total) ]]</td></tr></tfoot>
+						</table>
+					</div>
+				</div>
+
+				<div class="hub-card" v-if="d.less_items.length">
+					<div class="hub-card-h"><span class="t">➖ Less / Deductions</span></div>
+					<div class="hub-table-wrap">
+						<table class="hub-table" style="min-width:520px">
+							<thead><tr><th>Description</th><th class="num">Weight (Kg)</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+							<tbody>
+								<tr v-for="(l, i) in d.less_items" :key="i">
+									<td>[[ l.description ]]</td><td class="num">[[ l.weight ]]</td>
+									<td class="num">[[ Hub.money(l.rate) ]]</td><td class="num" style="color:#be123c">− [[ Hub.money(l.amount) ]]</td>
+								</tr>
+							</tbody>
+							<tfoot><tr><td colspan="3" style="text-align:right">Total deduction</td><td class="num" style="color:#be123c">− [[ Hub.money(d.total_less) ]]</td></tr></tfoot>
+						</table>
+					</div>
+				</div>
+
+				<div class="hub-card hub-card-b" v-if="d.remarks">
+					<div class="hub-facts"><div><div class="k">Remarks</div><div class="v" style="font-weight:500">[[ d.remarks ]]</div></div></div>
+				</div>
+			</div>
+
+			<div>
+				<div class="hub-card hub-card-b hub-sum">
+					<div class="row"><span>Net Total</span><span class="v">[[ Hub.money(d.net_total) ]]</span></div>
+					<div class="row" v-if="d.discount"><span>Discount</span><span class="v" style="color:#be123c">− [[ Hub.money(d.discount) ]]</span></div>
+					<div class="row tax" v-for="(t, i) in d.taxes" :key="i"><span>[[ t.description ]]<span v-if="t.rate"> @ [[ t.rate ]]%</span></span><span class="v">[[ Hub.money(t.amount) ]]</span></div>
+					<div class="row" v-if="d.rounding"><span>Rounding</span><span class="v">[[ Hub.money(d.rounding) ]]</span></div>
+					<div class="row grand"><span>Grand Total</span><span class="v">[[ Hub.money(d.rounded_total) ]]</span></div>
+					<div class="hub-words" v-if="d.in_words">[[ d.in_words ]]</div>
+				</div>
+
+				<div class="hub-card hub-card-b" v-if="d.dt !== 'delivery-note' && d.docstatus === 1">
+					<div style="display:flex;justify-content:space-between;font-weight:700;color:#0f172a">
+						<span>Payment</span><span>[[ paidPct ]]% settled</span>
+					</div>
+					<div class="hub-paybar"><i :style="'width:' + paidPct + '%'"></i></div>
+					<div class="small muted" style="margin-bottom:8px">Paid [[ Hub.money(paid) ]] · Outstanding [[ Hub.money(Math.max(0, d.outstanding)) ]]</div>
+					<div class="hub-paylist" v-if="d.payments.length">
+						<a v-for="p in d.payments" :key="p.name" :href="'/app/payment-entry/' + encodeURIComponent(p.name)" target="_blank">
+							<span><span class="nm">[[ p.name ]]</span><div class="small muted">[[ Hub.date(p.posting_date) ]] · [[ p.mode_of_payment || 'Payment' ]]<span v-if="p.reference_no"> · [[ p.reference_no ]]</span></div></span>
+							<b style="color:#047857">[[ Hub.money(p.amount) ]]</b>
+						</a>
+					</div>
+					<div class="small muted" v-else>No payment entries linked yet.</div>
+				</div>
+
+				<div class="hub-card hub-card-b" v-if="d.linked.length">
+					<div style="font-weight:700;color:#0f172a;margin-bottom:10px">Linked documents</div>
+					<div class="hub-links">
+						<a v-for="l in d.linked" :key="l.name" :href="Hub.url.doc(l.dt, l.name)">[[ l.dt === 'delivery-note' ? '🚚' : '🧾' ]] [[ l.name ]]</a>
+					</div>
+				</div>
+			</div>
+		</div>
+	</template>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+var DT = {{ dt | json }}, DOCNAME = {{ docname | json }};
+new Vue({
+	el: "#doc",
+	delimiters: ["[[", "]]"],
+	data: { Hub: Hub, d: null, err: "", format: "" },
+	computed: {
+		formatList: function () {
+			var l = this.d.formats.slice();
+			if (l.indexOf(this.d.default_format) === -1) l.unshift(this.d.default_format);
+			if (l.indexOf("Standard") === -1) l.push("Standard");
+			return l;
+		},
+		q: function () {
+			return "doctype=" + encodeURIComponent(this.d.doctype) + "&name=" + encodeURIComponent(this.d.name) + "&format=" + encodeURIComponent(this.format);
+		},
+		printUrl: function () { return "/printview?" + this.q + "&trigger_print=1"; },
+		pdfUrl: function () { return "/api/method/frappe.utils.print_format.download_pdf?" + this.q; },
+		paid: function () { return Math.max(0, this.d.rounded_total - Math.max(0, this.d.outstanding)); },
+		paidPct: function () {
+			if (!this.d.rounded_total) return 0;
+			return Math.max(0, Math.min(100, Math.round(this.paid / this.d.rounded_total * 100)));
+		},
+		overdue: function () { return this.d.outstanding > 0 && this.d.due_date && this.d.due_date < Hub.today(); },
+		// address_display is HTML; show it as plain text so no stored markup is ever executed
+		address: function () {
+			var html = String(this.d.address || "").replace(/<br\s*\/?>/gi, "\n");
+			var text = new DOMParser().parseFromString(html, "text/html").body.textContent || "";
+			return text.replace(/\n{3,}/g, "\n\n").trim();
+		},
+		ledgerUrl: function () {
+			var supplier = this.d.dt === "purchase-invoice";
+			return Hub.url.reports({ fs: "bs", account_type: supplier ? "Payable" : "Receivable",
+				party_type: supplier ? "Supplier" : "Customer", party: this.d.party });
+		},
+	},
+	mounted: function () {
+		var vm = this;
+		Hub.call("get_doc_detail", { dt: DT, name: DOCNAME }).then(function (d) {
+			vm.d = d;
+			vm.format = d.default_format;
+			document.title = d.name + " · Business Hub";
+		}, function () { vm.err = "This document could not be opened. It may not exist, or you may not have permission to view it."; });
+	},
+});
+</script>
+{% endblock %}

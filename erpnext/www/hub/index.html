@@ -1,0 +1,149 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_content %}
+<div id="dash" v-cloak>
+	<div v-if="!d" class="hub-loading">Loading your business summary…</div>
+	<template v-else>
+		<div class="hub-hero">
+			<div>
+				<div class="hi">[[ greeting ]], [[ firstName ]] 👋</div>
+				<div class="meta">[[ d.company ]] · Fiscal Year [[ d.fy_name ]] · [[ Hub.date(d.today) ]]</div>
+			</div>
+			<div class="chips">
+				<a class="hub-chip-link" :href="Hub.url.reports({ report: 'sales_months' })">🧾 Monthly Sales</a>
+				<a class="hub-chip-link" :href="Hub.url.reports({ report: 'purchase_months' })">📦 Monthly Purchases</a>
+				<a class="hub-chip-link" :href="Hub.url.reports({ fs: 'bs' })">📘 Balance Sheet</a>
+				<a class="hub-chip-link" :href="Hub.url.reports({ fs: 'pl' })">📗 Profit & Loss</a>
+			</div>
+		</div>
+
+		<div class="hub-kpis">
+			<a class="hub-card hub-kpi tone-indigo" :href="Hub.url.reports({ report: 'sales_months' })">
+				<div class="top"><span class="k">Sales · this year</span><span class="ic">🧾</span></div>
+				<div class="v">[[ Hub.money(d.sales_fy.total) ]]</div>
+				<div class="s">This month <b>[[ Hub.money(d.sales_month.total) ]]</b> · [[ d.sales_fy.count ]] invoices</div>
+			</a>
+			<a class="hub-card hub-kpi tone-amber" :href="Hub.url.reports({ report: 'purchase_months' })">
+				<div class="top"><span class="k">Purchases · this year</span><span class="ic">📦</span></div>
+				<div class="v">[[ Hub.money(d.purchase_fy.total) ]]</div>
+				<div class="s">This month <b>[[ Hub.money(d.purchase_month.total) ]]</b> · [[ d.purchase_fy.count ]] invoices</div>
+			</a>
+			<a class="hub-card hub-kpi tone-sky" v-if="d.receivable !== null" :href="Hub.url.reports({ account_type: 'Receivable', fs: 'bs' })">
+				<div class="top"><span class="k">To receive</span><span class="ic">👥</span></div>
+				<div class="v">[[ Hub.money(d.receivable) ]]</div>
+				<div class="s">Customer balances as on today</div>
+			</a>
+			<a class="hub-card hub-kpi tone-violet" v-if="d.payable !== null" :href="Hub.url.reports({ account_type: 'Payable', fs: 'bs' })">
+				<div class="top"><span class="k">To pay</span><span class="ic">🏭</span></div>
+				<div class="v">[[ Hub.money(d.payable) ]]</div>
+				<div class="s">Supplier balances as on today</div>
+			</a>
+			<a class="hub-card hub-kpi tone-rose" :href="Hub.url.list('sales-invoice', { status: 'Overdue' })">
+				<div class="top"><span class="k">Overdue invoices</span><span class="ic">⏰</span></div>
+				<div class="v">[[ Hub.money(d.overdue.total) ]]</div>
+				<div class="s"><b>[[ d.overdue.count ]]</b> sales invoices past due date</div>
+			</a>
+			<a class="hub-card hub-kpi tone-green" :href="Hub.url.list('delivery-note', { status: 'To Bill' })">
+				<div class="top"><span class="k">Deliveries to bill</span><span class="ic">🚚</span></div>
+				<div class="v">[[ d.pending.dn_to_bill ]]</div>
+				<div class="s">Delivery notes not yet invoiced</div>
+			</a>
+		</div>
+
+		<div class="hub-grid-2">
+			<div class="hub-card">
+				<div class="hub-card-h">
+					<span class="t">Sales vs Purchases · [[ d.fy_name ]]</span>
+					<span class="hub-legend"><span><i style="background:#6366f1"></i>Sales</span><span><i style="background:#f59e0b"></i>Purchases</span></span>
+				</div>
+				<div class="hub-card-b">
+					<svg class="hub-chart" :viewBox="'0 0 ' + chart.w + ' ' + chart.h" preserveAspectRatio="none">
+						<g v-for="t in chart.ticks" :key="'t' + t.y">
+							<line class="grid" :x1="chart.pad" :x2="chart.w" :y1="t.y" :y2="t.y"></line>
+							<text class="ax" x="0" :y="t.y + 4">[[ t.label ]]</text>
+						</g>
+						<g v-for="(m, i) in chart.bars" :key="m.key">
+							<rect class="bar-s" :x="m.x" :y="m.sy" :width="m.bw" :height="m.sh" rx="4"><title>[[ m.label ]] sales: [[ Hub.money(m.s) ]]</title></rect>
+							<rect class="bar-p" :x="m.x + m.bw + 3" :y="m.py" :width="m.bw" :height="m.ph" rx="4"><title>[[ m.label ]] purchases: [[ Hub.money(m.p) ]]</title></rect>
+							<text class="ax" :x="m.x + m.bw" :y="chart.h - 4" text-anchor="middle">[[ m.label ]]</text>
+						</g>
+					</svg>
+				</div>
+			</div>
+			<div class="hub-card">
+				<div class="hub-card-h"><span class="t">Needs attention</span></div>
+				<div class="hub-card-b hub-todo">
+					<a :href="Hub.url.list('sales-invoice', { status: 'Overdue' })"><span class="n st-red">[[ d.overdue.count ]]</span><span class="l">Overdue sales invoices</span><span class="arrow">›</span></a>
+					<a :href="Hub.url.list('sales-invoice', { status: 'Outstanding' })"><span class="n st-amber">[[ d.pending.si_unpaid ]]</span><span class="l">Sales invoices awaiting payment</span><span class="arrow">›</span></a>
+					<a :href="Hub.url.list('purchase-invoice', { status: 'Outstanding' })"><span class="n st-violet">[[ d.pending.pi_unpaid ]]</span><span class="l">Purchase invoices to pay</span><span class="arrow">›</span></a>
+					<a :href="Hub.url.list('delivery-note', { status: 'To Bill' })"><span class="n st-green">[[ d.pending.dn_to_bill ]]</span><span class="l">Delivery notes to bill</span><span class="arrow">›</span></a>
+					<a :href="Hub.url.list('sales-invoice', { status: 'Draft' })"><span class="n st-grey">[[ d.pending.si_draft ]]</span><span class="l">Draft sales invoices</span><span class="arrow">›</span></a>
+				</div>
+			</div>
+		</div>
+
+		<div class="hub-grid-3">
+			<div class="hub-card" v-for="sec in recent" :key="sec.dt">
+				<div class="hub-card-h"><span class="t">[[ sec.icon ]] Recent [[ sec.label ]]</span><a :href="Hub.url.list(sec.dt)">View all →</a></div>
+				<div class="hub-mini">
+					<div v-if="!sec.rows.length" class="hub-empty small">Nothing yet</div>
+					<a v-for="r in sec.rows" :key="r.name" :href="Hub.url.doc(sec.dt, r.name)">
+						<div style="min-width:0">
+							<div class="nm">[[ r.name ]]</div>
+							<div class="pt">[[ r.party_name ]] · [[ Hub.date(r.posting_date) ]]</div>
+						</div>
+						<div class="amt">[[ Hub.money(r.grand_total) ]]<div><span class="hub-badge" :class="Hub.status(r.status, r.docstatus)">[[ r.status || 'Draft' ]]</span></div></div>
+					</a>
+				</div>
+			</div>
+		</div>
+		<div class="hub-subtitle" style="margin-top:14px" v-if="d.source === 'ledger'">Sales and purchase totals are taken from the accounts ledger (net of returns), the same figures as the Monthly Sales / Purchases reports.</div>
+	</template>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+new Vue({
+	el: "#dash",
+	delimiters: ["[[", "]]"],
+	data: { d: null, Hub: Hub },
+	computed: {
+		firstName: function () { return (Hub.boot.user_fullname || "").split(" ")[0]; },
+		greeting: function () {
+			var h = new Date().getHours();
+			return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+		},
+		recent: function () {
+			var r = this.d.recent;
+			return [
+				{ dt: "sales-invoice", label: "Sales Invoices", icon: "🧾", rows: r["sales-invoice"] },
+				{ dt: "purchase-invoice", label: "Purchase Invoices", icon: "📦", rows: r["purchase-invoice"] },
+				{ dt: "delivery-note", label: "Delivery Notes", icon: "🚚", rows: r["delivery-note"] },
+			];
+		},
+		chart: function () {
+			var d = this.d, w = 760, h = 260, pad = 56, bottom = 24;
+			var vals = d.months.map(function (m) { return [d.sales_series[m] || 0, d.purchase_series[m] || 0]; });
+			var max = Math.max.apply(null, [].concat.apply([], vals).concat([1]));
+			var step = Math.pow(10, Math.floor(Math.log10(max)));
+			var top = Math.ceil(max / step) * step;
+			var plotH = h - bottom - 10;
+			var slot = (w - pad) / d.months.length, bw = Math.max(6, slot / 2 - 6);
+			var y = function (v) { return 10 + plotH - Math.max(0, v) / top * plotH; };
+			var ticks = [0, 0.25, 0.5, 0.75, 1].map(function (f) { return { y: y(top * f), label: Hub.short(top * f).replace("₹ ", "") }; });
+			var bars = d.months.map(function (m, i) {
+				var s = vals[i][0], p = vals[i][1];
+				return { key: m, label: Hub.month(m, true), s: s, p: p, x: pad + i * slot + (slot - 2 * bw - 3) / 2, bw: bw,
+					sy: y(s), sh: Math.max(0, 10 + plotH - y(s)), py: y(p), ph: Math.max(0, 10 + plotH - y(p)) };
+			});
+			return { w: w, h: h, pad: pad, ticks: ticks, bars: bars };
+		},
+	},
+	mounted: function () {
+		var vm = this;
+		Hub.call("get_dashboard", { company: Hub.company() }).then(function (d) { vm.d = d; });
+	},
+});
+</script>
+{% endblock %}

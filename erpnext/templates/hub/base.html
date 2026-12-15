@@ -1,0 +1,58 @@
+{% extends "templates/base.html" %}
+
+{% block title %}{{ title }} · Business Hub{% endblock %}
+
+{%- block navbar -%}{%- endblock -%}
+{%- block footer -%}{%- endblock -%}
+
+{% block head_include %}
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261215b">
+{% block hub_head %}{% endblock %}
+{% endblock %}
+
+{% block content %}
+<div class="hub">
+	<header class="hub-top">
+		<div class="hub-top-in">
+			<a class="hub-brand" href="/hub">
+				<span class="ic">◆</span>
+				<span><div class="t1">Business Hub</div><div class="t2">Sales · Purchases · Accounts</div></span>
+			</a>
+			<nav class="hub-nav">
+				<a href="/hub" class="{{ 'on' if active == 'dashboard' }}"><span class="e">🏠</span>Dashboard</a>
+				<a href="/hub/list?dt=sales-invoice" class="{{ 'on' if active == 'sales-invoice' }}"><span class="e">🧾</span>Sales Invoices</a>
+				<a href="/hub/list?dt=purchase-invoice" class="{{ 'on' if active == 'purchase-invoice' }}"><span class="e">📦</span>Purchase Invoices</a>
+				<a href="/hub/list?dt=delivery-note" class="{{ 'on' if active == 'delivery-note' }}"><span class="e">🚚</span>Delivery Notes</a>
+				<a href="/hub/reports" class="{{ 'on' if active == 'reports' }}"><span class="e">📊</span>Reports</a>
+			</nav>
+			<div class="hub-right">
+				<select class="hub-company" title="Company">
+					{% for c in companies %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+				</select>
+				<div class="hub-user">
+					<button class="hub-avatar" title="{{ user_fullname }}">{{ user_initials }}</button>
+					<div class="hub-menu">
+						<div class="who">{{ user_fullname }}</div>
+						<a href="/app">🖥️ Open ERPNext Desk</a>
+						<a href="/app/fs-explorer">📊 Financial Explorer (Desk)</a>
+						<a href="/?cmd=web_logout">🚪 Log out</a>
+					</div>
+				</div>
+			</div>
+		</div>
+	</header>
+	<main class="hub-main">
+		{% block hub_content %}{% endblock %}
+	</main>
+</div>
+{% endblock %}
+
+{% block script %}
+{# Frappe fills this placeholder with frappe.csrf_token; it must come before our scripts call the server #}
+<!-- csrf_token -->
+<script>window.HUB_BOOT = {{ hub_boot | json }};</script>
+<script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
+<script src="/assets/erpnext/js/hub.js?v=20261215b"></script>
+{% block hub_script %}{% endblock %}
+{% endblock %}

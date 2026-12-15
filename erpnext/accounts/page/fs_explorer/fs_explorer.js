@@ -70,7 +70,7 @@ frappe.pages["fs-explorer"].on_page_load = function (wrapper) {
 		var q = new URLSearchParams(window.location.search);
 		q.set("from", fy.year_start_date);
 		q.set("to", fy.year_end_date);
-		fsx.go("/app/fs-explorer?" + q.toString());
+		fsx.go(fsx.base_path + "?" + q.toString());
 	});
 
 	fsx.bind_search();
@@ -86,6 +86,12 @@ frappe.pages["fs-explorer"].on_page_show = function () {
 };
 
 var fsx = {
+	// The /hub web portal embeds this page and overrides these two
+	base_path: "/app/fs-explorer",
+	voucher_url: function (voucher_type, voucher_no) {
+		return "/app/" + frappe.router.slug(voucher_type) + "/" + encodeURIComponent(voucher_no);
+	},
+
 	// ── state & navigation ──────────────────────────────────────────────────
 
 	args: function () {
@@ -109,7 +115,7 @@ var fsx = {
 		Object.keys(extra || {}).forEach(function (k) { if (extra[k]) p[k] = extra[k]; });
 		var qs = Object.keys(p).filter(function (k) { return p[k]; })
 			.map(function (k) { return k + "=" + encodeURIComponent(p[k]); }).join("&");
-		return "/app/fs-explorer?" + qs;
+		return fsx.base_path + "?" + qs;
 	},
 
 	go: function (href) {
@@ -596,7 +602,7 @@ var fsx = {
 			var open = bal;
 			bal += mo.dr - mo.cr; dr_t += mo.dr; cr_t += mo.cr;
 			q.set("month", mo.key);
-			var href = "/app/fs-explorer?" + q.toString();
+			var href = fsx.base_path + "?" + q.toString();
 			var bars = `<div class="mv"><div class="mv-dr" style="width:${(mo.dr / peak * 100).toFixed(1)}%"></div></div>
 				<div class="mv"><div class="mv-cr" style="width:${(mo.cr / peak * 100).toFixed(1)}%"></div></div>`;
 			return `<tr class="click ${i % 2 ? "alt" : ""} ${mo.n ? "" : "quiet"}" data-href="${href}">
@@ -648,7 +654,7 @@ var fsx = {
 				var tds = String(e.against || "").toUpperCase().indexOf("TDS") !== -1;
 				label = tds ? "TDS" : __("Payment Entry"); cls = tds ? "v-tds" : "v-pe";
 			}
-			var vurl = "/app/" + frappe.router.slug(e.voucher_type) + "/" + encodeURIComponent(e.voucher_no);
+			var vurl = fsx.voucher_url(e.voucher_type, e.voucher_no);
 			return `<tr class="${i % 2 ? "alt" : ""}">
 				<td class="muted nowrap">${fsx.dmy(e.posting_date)}</td>
 				<td><a href="${vurl}" target="_blank" class="name">${fsx.esc(e.voucher_no)}</a><span class="fsx-vt ${cls}">${fsx.esc(label)}</span></td>
