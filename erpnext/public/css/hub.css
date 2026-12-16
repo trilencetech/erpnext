@@ -2034,3 +2034,481 @@ body {
 		box-shadow: none;
 	}
 }
+/* draft notice on the document page */
+.hub-draft-note {
+	margin-bottom: 14px;
+	padding: 12px 16px;
+	border-radius: 14px;
+	background: #fdf1d8;
+	border: 1px solid #fbd38a;
+	color: #7c4a03;
+	font-weight: 600;
+}
+
+.hub-draft-note.err {
+	background: #fde4e8;
+	border-color: #fbb0be;
+	color: #9f1239;
+}
+
+@media (max-width: 760px) {
+	/* Submit (only shown on drafts) takes the full row on phones */
+	.hub-actions button.hub-btn {
+		grid-column: span 2;
+	}
+}
+
+/* in-page confirmation box (Hub.confirm) */
+.hub-modal {
+	position: fixed;
+	inset: 0;
+	z-index: 100;
+	display: grid;
+	place-items: center;
+	padding: 16px;
+	background: rgba(49, 46, 129, .28);
+	backdrop-filter: blur(3px);
+}
+
+.hub-modal-box {
+	width: 100%;
+	max-width: 440px;
+	padding: 22px 24px 18px;
+	border-radius: 18px;
+	background: var(--hub-card);
+	border: 1px solid var(--hub-line);
+	box-shadow: 0 24px 60px rgba(49, 46, 129, .3);
+}
+
+.hub-modal-t {
+	font-size: 18px;
+	font-weight: 800;
+	color: #312e81;
+	margin-bottom: 8px;
+}
+
+.hub-modal-m {
+	color: var(--hub-text);
+	font-size: 14.5px;
+	line-height: 1.55;
+	white-space: pre-line;
+}
+
+.hub-modal-a {
+	display: flex;
+	justify-content: flex-end;
+	gap: 10px;
+	margin-top: 20px;
+}
+
+/* ── Payments ▾ menu in the top bar ── */
+.hub-dd {
+	position: relative;
+	flex: none;
+}
+
+.hub-dd-b {
+	display: flex;
+	align-items: center;
+	white-space: nowrap;
+	padding: 9px 15px;
+	border: 0;
+	border-radius: 12px;
+	background: transparent;
+	color: #312e81;
+	font: inherit;
+	font-weight: 700;
+	font-size: 14.5px;
+	cursor: pointer;
+	transition: background .15s;
+}
+
+.hub-dd-b .e {
+	margin-right: 6px;
+}
+
+.hub-dd-b .car {
+	margin-left: 6px;
+	font-size: 11px;
+	opacity: .7;
+}
+
+.hub-dd-b:hover,
+.hub-dd.open .hub-dd-b {
+	background: rgba(255, 255, 255, .38);
+}
+
+.hub-dd.on .hub-dd-b {
+	background: var(--hub-grad);
+	color: #fff;
+	box-shadow: 0 6px 16px rgba(124, 58, 237, .32);
+}
+
+.hub-dd-m {
+	display: none;
+	position: absolute;
+	top: calc(100% + 8px);
+	left: 0;
+	z-index: 60;
+	min-width: 270px;
+	padding: 6px;
+	border-radius: 14px;
+	background: #f3f1ff;
+	border: 1px solid var(--hub-line);
+	box-shadow: 0 18px 40px rgba(67, 56, 202, .18);
+}
+
+.hub-dd.open .hub-dd-m {
+	display: block;
+}
+
+.hub-dd-m a {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	color: #312e81 !important;
+	font-weight: 700;
+	font-size: 14.5px;
+}
+
+.hub-dd-m a small {
+	display: block;
+	font-weight: 500;
+	font-size: 12px;
+	color: var(--hub-sub);
+}
+
+.hub-dd-m a:hover,
+.hub-dd-m a.on {
+	background: #e2e4ff;
+}
+
+/* the menu opens below the bar, so the bar must not clip it on desktop */
+@media (min-width: 1025px) {
+	.hub-nav {
+		overflow: visible;
+	}
+}
+
+/* laptops: room for the extra Payments item */
+@media (min-width: 1025px) and (max-width: 1399px) {
+	.hub-brand>span:last-child {
+		display: none;
+	}
+
+	.hub-dd-b {
+		padding: 9px 12px;
+		font-size: 14px;
+	}
+}
+
+/* tablet & phone (menu behind ☰): show the two choices as normal items */
+@media (max-width: 1024px) {
+	.hub-dd-b {
+		display: none;
+	}
+
+	.hub-dd-m {
+		display: block;
+		position: static;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		box-shadow: none;
+	}
+
+	.hub-dd-m a {
+		padding: 13px 14px;
+		font-size: 15.5px;
+		border-radius: 12px;
+	}
+
+	.hub-dd-m a small {
+		display: none;
+	}
+}
+
+/* payment direction chip on the document page */
+.hub-dir-chip {
+	display: inline-block;
+	margin-right: 6px;
+	padding: 2px 9px;
+	border-radius: 6px;
+	font-size: 12px;
+	font-weight: 800;
+}
+
+.hub-dir-chip.in { background: #d9f5e8; color: #047857; }
+.hub-dir-chip.out { background: #fde4e8; color: #be123c; }
+.hub-dir-chip.int { background: #e2e4ff; color: #3730a3; }
+
+/* ── Hub forms (Sales Invoice, Payment Entry, Journal Entry) ── */
+	.si-bar { position: sticky; top: 70px; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+		padding: 12px 18px; margin-bottom: 18px; border-radius: 16px; border: 1px solid var(--hub-line);
+		background: rgba(238, 240, 255, .92); backdrop-filter: blur(10px); box-shadow: var(--hub-shadow); }
+	.si-bar .ttl { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+	.si-bar .ttl b { font-size: 20px; color: #312e81; }
+	.si-bar .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+	.si-chip { font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #fde9b4; color: #92400e; }
+	.si-chip.busy { background: #e2e4ff; color: #3730a3; }
+
+	.si-sec { margin-bottom: 18px; }
+	.si-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 18px; }
+	.si-f label { display: block; font-size: 12px; font-weight: 800; color: var(--hub-sub); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 5px; }
+	.si-f label .req { color: #e11d48; }
+	.si-f input, .si-f select { width: 100%; border: 1.5px solid #c7cbfa; background: var(--hub-card); border-radius: 11px; padding: 9px 12px;
+		font-size: 14.5px; font-family: inherit; color: var(--hub-ink); font-weight: 600; }
+	.si-f input:focus, .si-f select:focus, .si-t input:focus { outline: none; border-color: var(--hub-primary); box-shadow: 0 0 0 3px rgba(91, 78, 230, .16); }
+	.si-f input[readonly], .si-f input:disabled { background: #e8eaff; color: #4c4f7d; border-color: #d6d9fb; }
+	.si-f .hint { font-size: 12px; color: var(--hub-faint); margin-top: 4px; }
+	.si-check { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--hub-text); font-size: 14px; margin-top: 26px; cursor: pointer; }
+	.si-check input { width: 17px; height: 17px; accent-color: #6366f1; }
+
+	.si-t { width: 100%; border-collapse: collapse; min-width: 860px; }
+	.si-t th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: #3730a3; font-weight: 800; padding: 11px 10px;
+		background: linear-gradient(180deg, #dadffe, #d2d7fd); border-bottom: 2px solid #b9c0fb; white-space: nowrap; }
+	.si-t td { padding: 7px 10px; border-bottom: 1px solid var(--hub-line-soft); vertical-align: middle; }
+	.si-t tbody tr:nth-child(even) td { background: #eef0ff; }
+	.si-t .num { text-align: right; }
+	.si-t input { width: 100%; border: 1.5px solid #d3d6fb; background: var(--hub-card); border-radius: 9px; padding: 7px 9px; font-size: 14px;
+		font-family: inherit; color: var(--hub-ink); font-weight: 600; }
+	.si-t input.num { text-align: right; }
+	.si-t .ro { font-weight: 800; color: var(--hub-ink); white-space: nowrap; }
+	.si-t .sub { font-size: 11.5px; color: var(--hub-faint); margin-top: 2px; }
+	.si-t .x { border: 0; background: #fde4e8; color: #be123c; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-weight: 800; }
+	.si-t tr.auto td { background: #fdf3d8 !important; }
+	.si-add { margin: 12px 0 0; }
+
+	.si-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 18px; }
+	.si-tot { display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; font-size: 15px; }
+	.si-tot .k { color: var(--hub-sub); font-weight: 600; }
+	.si-tot .v { text-align: right; font-weight: 800; color: var(--hub-ink); font-variant-numeric: tabular-nums; }
+	.si-tot .grand { font-size: 20px; color: #312e81; padding-top: 10px; border-top: 2px solid #c7cbfa; }
+	.si-words { font-size: 13px; font-style: italic; color: var(--hub-sub); margin-top: 10px; }
+
+	.si-msg { border-radius: 12px; padding: 11px 15px; margin-bottom: 14px; font-weight: 600; font-size: 14px; }
+	.si-msg.warn { background: #fdf1d8; border: 1px solid #fbd38a; color: #92400e; }
+	.si-msg.err { background: #fde4e8; border: 1px solid #fbb0be; color: #9f1239; }
+	.si-msg ul { margin: 4px 0 0 18px; padding: 0; }
+
+	.si-less-h { cursor: pointer; user-select: none; }
+	.si-less-h .t::after { content: " ▾"; color: var(--hub-faint); }
+	.si-less-h.closed .t::after { content: " ▸"; }
+
+	@media (max-width: 1024px) { .si-grid, .si-sum { grid-template-columns: 1fr 1fr; } .si-bar { top: 62px; } }
+	@media (max-width: 760px) {
+		.si-grid, .si-sum { grid-template-columns: 1fr; }
+		.si-check { margin-top: 4px; }
+		.si-bar { position: static; }
+		.si-bar .acts { width: 100%; } .si-bar .acts .hub-btn { flex: 1; justify-content: center; }
+	}
+
+/* with the Payments menu the bar is fuller: keep the brand on one line */
+@media (max-width: 1599px) {
+	.hub-brand .t2 {
+		display: none;
+	}
+}
+
+/* selected item inside the Payments menu: dark text on its pale highlight (not the white nav-pill text) */
+.hub-nav .hub-dd-m a.on {
+	color: #312e81 !important;
+	box-shadow: none;
+}
+
+/* ── searchable picker (<hub-combo>) ── */
+.hub-combo {
+	position: relative;
+	width: 100%;
+}
+
+.hub .hub-combo input {
+	width: 100%;
+	padding-right: 30px;
+	text-overflow: ellipsis;
+}
+
+.hub-combo-car {
+	position: absolute;
+	right: 11px;
+	top: 50%;
+	transform: translateY(-50%);
+	font-size: 11px;
+	color: var(--hub-faint);
+	pointer-events: none;
+	transition: transform .15s;
+}
+
+.hub-combo.open .hub-combo-car {
+	transform: translateY(-50%) rotate(180deg);
+	color: var(--hub-primary);
+}
+
+.hub-combo-list {
+	position: fixed;
+	z-index: 120;
+	max-height: 300px;
+	overflow-y: auto;
+	padding: 5px;
+	border-radius: 12px;
+	background: #f6f5ff;
+	border: 1px solid #c7cbfa;
+	box-shadow: 0 16px 38px rgba(49, 46, 129, .2);
+	font-family: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
+}
+
+.hub-combo-opt {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 8px;
+	padding: 8px 11px;
+	border-radius: 8px;
+	cursor: pointer;
+	color: var(--hub-ink);
+	font-size: 14px;
+	line-height: 1.35;
+}
+
+.hub-combo-opt b {
+	font-weight: 700;
+}
+
+.hub-combo-opt span {
+	color: var(--hub-sub);
+	font-size: 13px;
+}
+
+.hub-combo-opt small {
+	width: 100%;
+	color: var(--hub-faint);
+	font-size: 11.5px;
+}
+
+.hub-combo-opt.hi {
+	background: #e2e4ff;
+}
+
+.hub-combo-opt.cur b {
+	color: var(--hub-primary);
+}
+
+.hub-combo-none {
+	padding: 10px 12px;
+	color: var(--hub-faint);
+	font-size: 13.5px;
+}
+
+/* ── select boxes: same look everywhere (custom arrow instead of the browser's) ── */
+.hub select,
+.hub-company {
+	-webkit-appearance: none;
+	appearance: none;
+	padding-right: 34px !important;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236366f1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+	background-repeat: no-repeat !important;
+	background-position: right 12px center !important;
+	background-size: 12px 8px !important;
+	cursor: pointer;
+	text-overflow: ellipsis;
+}
+
+.hub select:disabled {
+	cursor: default;
+	opacity: .65;
+}
+
+/* Journal Entry: reference type + name stacked in one cell */
+.je-ref {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.si-t .je-ref select,
+.si-t select {
+	width: 100%;
+	border: 1.5px solid #d3d6fb;
+	background-color: var(--hub-card);
+	border-radius: 9px;
+	padding: 7px 9px;
+	font-size: 13.5px;
+	font-family: inherit;
+	color: var(--hub-ink);
+	font-weight: 600;
+}
+
+/* chevrons drawn as SVG (the ▾ character is missing from the font and showed as a dot) */
+.hub-combo-car,
+.hub-dd-b .car {
+	display: inline-block;
+	width: 12px;
+	height: 8px;
+	font-size: 0;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236366f1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / 12px 8px;
+	opacity: .85;
+}
+
+.hub-dd-b .car {
+	margin-left: 7px;
+}
+
+.hub-dd.on .hub-dd-b .car {
+	filter: brightness(0) invert(1);
+}
+
+/* keep the 🔍 icon visible when a search box holds a <hub-combo> */
+.hub-search::before {
+	z-index: 1;
+	pointer-events: none;
+}
+
+/* ── form tables: every input and value on one line ──
+   Cells with extra lines under the input (item name, account, "per Unit") made centred rows look uneven;
+   top-align all cells and give plain-value cells the same top offset as an input's text. */
+/* only rows that hold input boxes: read-only rows (e.g. taxes) stay centred */
+.si-t tr:has(input:not([type="checkbox"])) td {
+	vertical-align: top;
+}
+
+.si-t tr:has(input:not([type="checkbox"])) td.ro,
+.si-t tr:has(input:not([type="checkbox"])) td.muted,
+.si-t tr:has(input:not([type="checkbox"])) td > span.muted {
+	padding-top: 15px;
+}
+
+.si-t td .x {
+	margin-top: 2px;
+}
+
+.si-t input,
+.si-t .hub-combo input {
+	height: 36px;
+}
+
+
+/* plain checkboxes in the Hub (the website stylesheet turns them into striped pills) */
+.hub input[type="checkbox"] {
+	-webkit-appearance: checkbox !important;
+	appearance: auto !important;
+	width: 17px !important;
+	height: 17px !important;
+	min-width: 17px;
+	margin: 0;
+	padding: 0 !important;
+	border: 0 !important;
+	background: none !important;
+	box-shadow: none !important;
+	accent-color: #6366f1;
+	cursor: pointer;
+	vertical-align: middle;
+}
+
+.hub input[type="checkbox"]::before,
+.hub input[type="checkbox"]::after {
+	content: none !important;
+	display: none !important;
+}

@@ -6,7 +6,7 @@
 	<div v-if="err" class="hub-card hub-empty"><div class="big">🔒</div>[[ err ]]</div>
 	<div v-else-if="!d" class="hub-loading">Loading document…</div>
 	<template v-else>
-		<div class="hub-card hub-dochead">
+		<div v-if="!entry" class="hub-card hub-dochead">
 			<div>
 				<div class="dt">[[ d.doctype ]]<span v-if="d.is_return"> · Return</span></div>
 				<div class="nm">[[ d.name ]] <span class="hub-badge" :class="Hub.status(d.status, d.docstatus)">[[ d.status || 'Draft' ]]</span></div>
@@ -24,17 +24,42 @@
 				<div class="o" v-if="d.dt === 'delivery-note'" style="color:#475569">Billed [[ Math.round(d.per_billed) ]]%</div>
 			</div>
 		</div>
+		<div v-else class="hub-card hub-dochead">
+			<div>
+				<div class="dt">[[ d.doctype ]]<span v-if="d.dt === 'journal-entry' && d.voucher_type !== d.doctype"> · [[ d.voucher_type ]]</span></div>
+				<div class="nm">[[ d.name ]] <span class="hub-badge" :class="Hub.status(d.status, d.docstatus)">[[ d.status ]]</span></div>
+				<template v-if="d.dt === 'payment-entry'">
+					<div class="pty" v-if="d.party"><a :href="ledgerUrl" title="Open ledger in Reports">[[ d.party_name || d.party ]]</a></div>
+					<div class="gst"><span class="hub-dir-chip" :class="d.payment_type === 'Receive' ? 'in' : (d.payment_type === 'Pay' ? 'out' : 'int')">[[ d.payment_type ]]</span>
+						[[ d.party_type ]] [[ d.party ]]</div>
+				</template>
+				<div class="pty" v-else>[[ d.title || d.voucher_type ]]</div>
+			</div>
+			<div class="amt">
+				<div class="k">[[ d.dt === 'payment-entry' ? (d.payment_type === 'Receive' ? 'Amount Received' : 'Amount Paid') : 'Total Debit' ]]</div>
+				<div class="v">[[ Hub.money(d.dt === 'payment-entry' ? d.paid_amount : d.total_debit) ]]</div>
+				<div class="o" v-if="d.dt === 'payment-entry' && d.unallocated" style="color:#92400e">Unallocated [[ Hub.money(d.unallocated) ]]</div>
+				<div class="o" v-if="d.difference" style="color:#be123c">Difference [[ Hub.money(d.difference) ]]</div>
+			</div>
+		</div>
 
+		<div v-if="d.docstatus === 0" class="hub-draft-note">
+			📝 This [[ d.doctype ]] is a <b>draft</b>. [[ d.can_submit ? 'Check it below, then Submit to post it to the accounts.' : 'You do not have permission to submit it.' ]]
+		</div>
+		<div v-if="submitErr" class="hub-draft-note err">⚠️ [[ submitErr ]]</div>
 		<div class="hub-actions">
 			<select v-model="format" title="Print format">
 				<option v-for="f in formatList" :key="f" :value="f">[[ f ]]</option>
 			</select>
 			<a class="hub-btn primary" :href="printUrl" target="_blank">🖨️ Print</a>
 			<a class="hub-btn" :href="pdfUrl" target="_blank">⬇️ Download PDF</a>
+			<a v-if="d.docstatus === 0 && d.can_write && editUrl" class="hub-btn" :href="editUrl">✏️ Edit in Hub</a>
+			<a v-if="payUrl" class="hub-btn primary" :href="payUrl">💰 [[ d.dt === 'sales-invoice' ? 'Receive Payment' : 'Make Payment' ]]</a>
+			<button v-if="d.can_submit" class="hub-btn primary" @click="submit" :disabled="submitting">[[ submitting ? 'Submitting…' : '✅ Submit' ]]</button>
 			<a class="hub-btn soft" :href="d.desk_url" target="_blank">[[ d.can_write ? '✏️ Edit in ERPNext' : '🖥️ Open in ERPNext' ]]</a>
 		</div>
 
-		<div class="hub-docgrid">
+		<div v-if="!entry" class="hub-docgrid">
 			<div>
 				<div class="hub-card hub-card-b">
 					<div class="hub-facts">
@@ -114,7 +139,7 @@
 					<div class="hub-paybar"><i :style="'width:' + paidPct + '%'"></i></div>
 					<div class="small muted" style="margin-bottom:8px">Paid [[ Hub.money(paid) ]] · Outstanding [[ Hub.money(Math.max(0, d.outstanding)) ]]</div>
 					<div class="hub-paylist" v-if="d.payments.length">
-						<a v-for="p in d.payments" :key="p.name" :href="'/app/payment-entry/' + encodeURIComponent(p.name)" target="_blank">
+						<a v-for="p in d.payments" :key="p.name" :href="Hub.url.doc('payment-entry', p.name)">
 							<span><span class="nm">[[ p.name ]]</span><div class="small muted">[[ Hub.date(p.posting_date) ]] · [[ p.mode_of_payment || 'Payment' ]]<span v-if="p.reference_no"> · [[ p.reference_no ]]</span></div></span>
 							<b style="color:#047857">[[ Hub.money(p.amount) ]]</b>
 						</a>
@@ -130,6 +155,88 @@
 				</div>
 			</div>
 		</div>
+
+		<!-- Payment Entry / Journal Entry -->
+		<div v-else class="hub-docgrid">
+			<div>
+				<div class="hub-card hub-card-b">
+					<div class="hub-facts">
+						<div><div class="k">Date</div><div class="v">[[ Hub.date(d.posting_date) ]]</div></div>
+						<template v-if="d.dt === 'payment-entry'">
+							<div><div class="k">Mode of Payment</div><div class="v">[[ d.mode_of_payment || '—' ]]</div></div>
+							<div><div class="k">Paid From</div><div class="v">[[ d.paid_from ]]</div></div>
+							<div><div class="k">Paid To</div><div class="v">[[ d.paid_to ]]</div></div>
+							<div v-if="d.reference_no"><div class="k">Reference No</div><div class="v">[[ d.reference_no ]] <span class="muted small" v-if="d.reference_date">· [[ Hub.date(d.reference_date) ]]</span></div></div>
+						</template>
+						<template v-else>
+							<div><div class="k">Voucher Type</div><div class="v">[[ d.voucher_type ]]</div></div>
+							<div v-if="d.cheque_no"><div class="k">Cheque / Ref No</div><div class="v">[[ d.cheque_no ]] <span class="muted small" v-if="d.cheque_date">· [[ Hub.date(d.cheque_date) ]]</span></div></div>
+						</template>
+					</div>
+				</div>
+
+				<div class="hub-card" v-if="d.dt === 'payment-entry'">
+					<div class="hub-card-h"><span class="t">Allocated to</span><span class="muted small">[[ d.references.length ]] document[[ d.references.length === 1 ? '' : 's' ]]</span></div>
+					<div v-if="!d.references.length" class="hub-empty" style="padding:26px">Not allocated to any invoice (advance / on-account).</div>
+					<div class="hub-table-wrap" v-else>
+						<table class="hub-table stack compact">
+							<thead><tr><th>Document</th><th>Due</th><th class="num">Total</th><th class="num">Outstanding</th><th class="num">Allocated</th></tr></thead>
+							<tbody>
+								<tr v-for="(r, i) in d.references" :key="i">
+									<td class="lead"><a class="doc" :href="refUrl(r.reference_doctype, r.reference_name)">[[ r.reference_name ]]</a><div class="small muted">[[ r.reference_doctype ]]</div></td>
+									<td data-label="Due">[[ Hub.date(r.due_date) || '—' ]]</td>
+									<td data-label="Total" class="num">[[ Hub.money(r.total_amount) ]]</td>
+									<td data-label="Outstanding" class="num">[[ Hub.money(r.outstanding_amount) ]]</td>
+									<td data-label="Allocated" class="num"><b>[[ Hub.money(r.allocated_amount) ]]</b></td>
+								</tr>
+							</tbody>
+							<tfoot><tr><td colspan="4" style="text-align:right">Total allocated</td><td class="num">[[ Hub.money(d.total_allocated) ]]</td></tr></tfoot>
+						</table>
+					</div>
+				</div>
+
+				<div class="hub-card" v-else>
+					<div class="hub-card-h"><span class="t">Accounting Entries</span><span class="muted small">[[ d.accounts.length ]] rows</span></div>
+					<div class="hub-table-wrap">
+						<table class="hub-table stack compact">
+							<thead><tr><th>Account</th><th>Party</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead>
+							<tbody>
+								<tr v-for="(a, i) in d.accounts" :key="i">
+									<td class="lead"><div class="hub-item-name">[[ a.account ]]</div>
+										<div class="small" v-if="a.reference_name"><a :href="refUrl(a.reference_type, a.reference_name)">↪ [[ a.reference_type ]] [[ a.reference_name ]]</a></div></td>
+									<td data-label="Party">[[ a.party ? a.party_type + ': ' + a.party : '—' ]]</td>
+									<td data-label="Debit" class="num" style="color:#1d4ed8">[[ a.debit ? Hub.money(a.debit) : '' ]]</td>
+									<td data-label="Credit" class="num" style="color:#047857">[[ a.credit ? Hub.money(a.credit) : '' ]]</td>
+								</tr>
+							</tbody>
+							<tfoot><tr><td colspan="2" style="text-align:right">Total</td><td class="num">[[ Hub.money(d.total_debit) ]]</td><td class="num">[[ Hub.money(d.total_credit) ]]</td></tr></tfoot>
+						</table>
+					</div>
+				</div>
+
+				<div class="hub-card hub-card-b" v-if="d.remarks">
+					<div class="hub-facts"><div><div class="k">Remarks</div><div class="v" style="font-weight:500;white-space:pre-line">[[ d.remarks ]]</div></div></div>
+				</div>
+			</div>
+
+			<div>
+				<div class="hub-card hub-card-b hub-sum" v-if="d.dt === 'payment-entry'">
+					<div class="row"><span>[[ d.payment_type === 'Receive' ? 'Amount Received' : 'Amount Paid' ]]</span><span class="v">[[ Hub.money(d.paid_amount) ]]</span></div>
+					<div class="row"><span>Allocated</span><span class="v">[[ Hub.money(d.total_allocated) ]]</span></div>
+					<div class="row"><span>Unallocated</span><span class="v">[[ Hub.money(d.unallocated) ]]</span></div>
+					<div class="row" v-for="(x, i) in d.deductions" :key="i"><span>[[ x.account ]]</span><span class="v">[[ Hub.money(x.amount) ]]</span></div>
+					<div class="row grand"><span>Total</span><span class="v">[[ Hub.money(d.paid_amount) ]]</span></div>
+					<div class="hub-words" v-if="d.in_words">[[ d.in_words ]]</div>
+				</div>
+				<div class="hub-card hub-card-b hub-sum" v-else>
+					<div class="row"><span>Total Debit</span><span class="v">[[ Hub.money(d.total_debit) ]]</span></div>
+					<div class="row"><span>Total Credit</span><span class="v">[[ Hub.money(d.total_credit) ]]</span></div>
+					<div class="row" v-if="d.difference"><span>Difference</span><span class="v" style="color:#be123c">[[ Hub.money(d.difference) ]]</span></div>
+					<div class="row grand"><span>Amount</span><span class="v">[[ Hub.money(d.total_debit) ]]</span></div>
+					<div class="hub-words" v-if="d.in_words">[[ d.in_words ]]</div>
+				</div>
+			</div>
+		</div>
 	</template>
 </div>
 {% endblock %}
@@ -140,7 +247,7 @@ var DT = {{ dt | json }}, DOCNAME = {{ docname | json }};
 new Vue({
 	el: "#doc",
 	delimiters: ["[[", "]]"],
-	data: { Hub: Hub, d: null, err: "", format: "" },
+	data: { Hub: Hub, d: null, err: "", format: "", submitting: false, submitErr: "" },
 	computed: {
 		formatList: function () {
 			var l = this.d.formats.slice();
@@ -165,20 +272,64 @@ new Vue({
 			var text = new DOMParser().parseFromString(html, "text/html").body.textContent || "";
 			return text.replace(/\n{3,}/g, "\n\n").trim();
 		},
+		entry: function () { return this.d.dt === "payment-entry" || this.d.dt === "journal-entry"; },
+		editUrl: function () {
+			var form = { "sales-invoice": "/hub/new-invoice", "purchase-invoice": "/hub/new-purchase", "delivery-note": "/hub/new-delivery", "payment-entry": "/hub/new-payment", "journal-entry": "/hub/new-journal" }[this.d.dt];
+			return form ? form + "?name=" + encodeURIComponent(this.d.name) : "";
+		},
+		// Submitted invoice with money due: new payment against it (ERPNext's own "Payment" from invoice)
+		payUrl: function () {
+			if (["sales-invoice", "purchase-invoice"].indexOf(this.d.dt) === -1 || this.d.docstatus !== 1 || !(this.d.outstanding > 0)) return "";
+			return "/hub/new-payment?from_dt=" + this.d.dt + "&from_name=" + encodeURIComponent(this.d.name);
+		},
 		ledgerUrl: function () {
-			var supplier = this.d.dt === "purchase-invoice";
+			var supplier = this.d.dt === "purchase-invoice" || this.d.party_type === "Supplier";
 			return Hub.url.reports({ fs: "bs", account_type: supplier ? "Payable" : "Receivable",
 				party_type: supplier ? "Supplier" : "Customer", party: this.d.party });
 		},
 	},
-	mounted: function () {
-		var vm = this;
-		Hub.call("get_doc_detail", { dt: DT, name: DOCNAME }).then(function (d) {
-			vm.d = d;
-			vm.format = d.default_format;
-			document.title = d.name + " · Business Hub";
-		}, function () { vm.err = "This document could not be opened. It may not exist, or you may not have permission to view it."; });
+	methods: {
+		refUrl: function (doctype, name) {
+			var dt = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note",
+				"Payment Entry": "payment-entry", "Journal Entry": "journal-entry" }[doctype];
+			return dt ? Hub.url.doc(dt, name) : "/app/" + String(doctype || "").toLowerCase().replace(/ /g, "-") + "/" + encodeURIComponent(name);
+		},
+		load: function () {
+			var vm = this;
+			return Hub.call("get_doc_detail", { dt: DT, name: DOCNAME }).then(function (d) {
+				vm.d = d;
+				vm.format = vm.format || d.default_format;
+				document.title = d.name + " · Business Hub";
+			}, function () { vm.err = "This document could not be opened. It may not exist, or you may not have permission to view it."; });
+		},
+		// Submit through ERPNext (same checks and hooks as the Submit button in ERPNext)
+		submit: function () {
+			var vm = this;
+			Hub.confirm({ title: "Submit " + vm.d.name + "?", ok: "Submit",
+				message: "A submitted " + vm.d.doctype + " posts to the accounts and can only be cancelled, not edited." })
+				.then(function (yes) { if (yes) vm.doSubmit(); });
+		},
+		doSubmit: function () {
+			var vm = this;
+			vm.submitting = true; vm.submitErr = "";
+			fetch("/api/method/erpnext.hub_portal.api.submit_doc", {
+				method: "POST", credentials: "same-origin",
+				headers: { "Content-Type": "application/json", "Accept": "application/json", "X-Frappe-CSRF-Token": frappe.csrf_token },
+				body: JSON.stringify({ dt: DT, name: vm.d.name }),
+			}).then(function (res) {
+				return res.json().then(function (j) {
+					if (res.ok) return j.message;
+					var msg = "";
+					try { msg = JSON.parse(j._server_messages || "[]").map(function (m) { return JSON.parse(m).message; }).join(" · "); } catch (e) {}
+					throw new Error((msg || (j.exception || "").split(":").slice(1).join(":").trim() || ("Submit failed (" + res.status + ")")).replace(/<[^>]+>/g, ""));
+				});
+			}).then(function () {
+				vm.submitting = false;
+				return vm.load();
+			}).catch(function (e) { vm.submitting = false; vm.submitErr = e.message; });
+		},
 	},
+	mounted: function () { this.load(); },
 });
 </script>
 {% endblock %}

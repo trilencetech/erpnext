@@ -7,7 +7,7 @@
 
 {% block head_include %}
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261216h">
+<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261217i">
 {% block hub_head %}{% endblock %}
 {% endblock %}
 
@@ -25,6 +25,13 @@
 				<a href="/hub/list?dt=sales-invoice" class="{{ 'on' if active == 'sales-invoice' }}"><span class="e">🧾</span>Sales Invoices</a>
 				<a href="/hub/list?dt=purchase-invoice" class="{{ 'on' if active == 'purchase-invoice' }}"><span class="e">📦</span>Purchase Invoices</a>
 				<a href="/hub/list?dt=delivery-note" class="{{ 'on' if active == 'delivery-note' }}"><span class="e">🚚</span>Delivery Notes</a>
+				<div class="hub-dd{{ ' on' if active in ('payment-entry', 'journal-entry') }}">
+					<button type="button" class="hub-dd-b" aria-haspopup="true" aria-expanded="false"><span class="e">💳</span>Payments<span class="car"></span></button>
+					<div class="hub-dd-m">
+						<a href="/hub/list?dt=payment-entry" class="{{ 'on' if active == 'payment-entry' }}"><span class="e">💰</span><span>Payment Entry<small>Receive from customers · pay suppliers</small></span></a>
+						<a href="/hub/list?dt=journal-entry" class="{{ 'on' if active == 'journal-entry' }}"><span class="e">📒</span><span>Journal Entry<small>TDS, adjustments, transfers</small></span></a>
+					</div>
+				</div>
 				<a href="/hub/reports" class="{{ 'on' if active == 'reports' }}"><span class="e">📊</span>Reports</a>
 			</nav>
 			<div class="hub-right">
@@ -54,6 +61,6 @@
 <!-- csrf_token -->
 <script>window.HUB_BOOT = {{ hub_boot | json }};</script>
 <script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
-<script src="/assets/erpnext/js/hub.js?v=20261216h"></script>
+<script src="/assets/erpnext/js/hub.js?v=20261217i"></script>
 {% block hub_script %}{% endblock %}
 {% endblock %}

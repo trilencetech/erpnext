@@ -1,27 +1,46 @@
 {% extends "templates/hub/base.html" %}
 
+{% block hub_head %}
+<style>
+	.hub-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 18px;
+		background: var(--hub-card-2); border-top: 1px solid var(--hub-line-soft); }
+	.hub-pager .info { color: var(--hub-sub); font-weight: 600; font-size: 14px; }
+	.hub-pager .nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+	.hub-pager .pg { min-width: 38px; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid #c7cbfa; background: var(--hub-card);
+		color: #312e81; font-weight: 800; font-family: inherit; cursor: pointer; }
+	.hub-pager .pg.on { background: var(--hub-grad); color: #fff; border-color: transparent; }
+	.hub-pager .pg:disabled { opacity: .45; cursor: default; }
+	.hub-pager .gap { color: var(--hub-faint); padding: 0 2px; }
+	.hub-pager select { border: 1px solid #c7cbfa; border-radius: 10px; padding: 8px 10px; background: var(--hub-card); font-family: inherit;
+		font-weight: 700; color: #312e81; }
+	.hub-dir { font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 6px; }
+	.hub-dir.in { background: #d9f5e8; color: #047857; } .hub-dir.out { background: #fde4e8; color: #be123c; } .hub-dir.int { background: #e2e4ff; color: #3730a3; }
+	@media (max-width: 760px) { .hub-pager { justify-content: center; } .hub-pager .info { width: 100%; text-align: center; } }
+</style>
+{% endblock %}
+
 {% block hub_content %}
 <div id="list" v-cloak>
 	<div class="hub-head">
 		<div>
 			<div class="hub-title">{{ title }}</div>
 			<div class="hub-subtitle">
-				<span v-if="res">Showing [[ res.rows.length ]] [[ res.more ? '+' : '' ]] · [[ rangeLabel ]]</span><span v-else>Loading…</span>
+				<span v-if="res">[[ res.count ]] document[[ res.count === 1 ? '' : 's' ]] · [[ rangeLabel ]]</span><span v-else>Loading…</span>
 			</div>
 		</div>
-		<a class="hub-btn primary" href="{{ new_url }}" target="_blank">＋ New {{ doctype }} <span class="small" style="opacity:.8">(ERPNext)</span></a>
+		{% if hub_new %}<a class="hub-btn primary" href="{{ new_url }}">＋ New {{ doctype }}</a>{% else %}<a class="hub-btn primary" href="{{ new_url }}" target="_blank">＋ New {{ doctype }} <span class="small" style="opacity:.8">(ERPNext)</span></a>{% endif %}
 	</div>
 
 	<div class="hub-controls">
-		<div class="hub-search"><input type="search" v-model="txt" @input="reloadSoon" placeholder="Search by number, customer or supplier…"></div>
+		<div class="hub-search"><input type="search" v-model="txt" @input="reloadSoon" placeholder="{{ search_hint }}"></div>
 		<div class="hub-dates">
 			<div class="hub-presets">
 				<button v-for="p in presets" :key="p.key" :class="{ on: preset === p.key }" @click="setPreset(p.key)">[[ p.label ]]</button>
 			</div>
 			<template v-if="preset === 'custom'">
-				<input class="hub-input" type="date" v-model="from" @change="reload">
+				<input class="hub-input" type="date" v-model="from" @change="reload(1)">
 				<span class="lbl">to</span>
-				<input class="hub-input" type="date" v-model="to" @change="reload">
+				<input class="hub-input" type="date" v-model="to" @change="reload(1)">
 			</template>
 		</div>
 	</div>
@@ -42,16 +61,21 @@
 	<div class="hub-card">
 		<div v-if="!res" class="hub-loading">Loading…</div>
 		<div v-else-if="!res.rows.length" class="hub-empty"><div class="big">🗂️</div>No documents match these filters.</div>
-		<div v-else class="hub-table-wrap">
+		<template v-else>
+		<div class="hub-table-wrap" :style="loading ? 'opacity:.55' : ''">
 			<table class="hub-table stack">
 				<thead><tr>
-					<th>Number</th><th>{{ 'Supplier' if dt == 'purchase-invoice' else 'Customer' }}</th><th>Date</th>
-					<th v-if="dt !== 'delivery-note'">Due</th>
-					<th v-if="dt === 'purchase-invoice'">Supplier Bill</th>
-					<th v-if="dt === 'delivery-note'">Vehicle / LR</th>
+					<th>Number</th>
+					{% if dt == 'journal-entry' %}<th>Title</th>{% else %}<th>{{ party_label }}</th>{% endif %}
+					<th>Date</th>
+					{% if dt in ('sales-invoice', 'purchase-invoice') %}<th>Due</th>{% endif %}
+					{% if dt == 'purchase-invoice' %}<th>Supplier Bill</th>{% endif %}
+					{% if dt == 'delivery-note' %}<th>Vehicle / LR</th>{% endif %}
+					{% if dt == 'payment-entry' %}<th>Type</th><th>Mode</th><th>Reference No</th>{% endif %}
+					{% if dt == 'journal-entry' %}<th>Voucher Type</th><th>Cheque / Ref No</th>{% endif %}
 					<th class="num">Amount</th>
-					<th class="num" v-if="dt !== 'delivery-note'">Outstanding</th>
-					<th v-if="dt === 'delivery-note'">Billed</th>
+					{% if dt in ('sales-invoice', 'purchase-invoice') %}<th class="num">Outstanding</th>{% endif %}
+					{% if dt == 'delivery-note' %}<th>Billed</th>{% endif %}
 					<th>Status</th>
 				</tr></thead>
 				<tbody>
@@ -62,20 +86,53 @@
 								<span class="hub-badge hub-only-phone" :class="Hub.status(r.status, r.docstatus)">[[ r.status || 'Draft' ]]</span>
 							</div>
 						</td>
-						<td data-label="{{ 'Supplier' if dt == 'purchase-invoice' else 'Customer' }}"><div><div class="party">[[ r.party_name || r.party ]]</div><div class="small muted" v-if="r.party_name && r.party_name !== r.party">[[ r.party ]]</div></div></td>
+						{% if dt == 'journal-entry' %}
+						<td data-label="Title"><div><div class="party">[[ r.title || '—' ]]</div><div class="small muted" v-if="r.user_remark">[[ r.user_remark.slice(0, 70) ]]</div></div></td>
+						{% else %}
+						<td data-label="{{ party_label }}"><div><div class="party">[[ r.party_name || r.party || '—' ]]</div><div class="small muted" v-if="r.party_name && r.party_name !== r.party">[[ r.party ]]</div></div></td>
+						{% endif %}
 						<td data-label="Date">[[ Hub.date(r.posting_date) ]]</td>
-						<td data-label="Due" v-if="dt !== 'delivery-note'" :style="overdue(r) ? 'color:#be123c;font-weight:700' : ''">[[ Hub.date(r.due_date) ]]</td>
-						<td data-label="Supplier Bill" v-if="dt === 'purchase-invoice'">[[ r.bill_no || '—' ]]</td>
-						<td data-label="Vehicle / LR" v-if="dt === 'delivery-note'">[[ [r.vehicle_no, r.lr_no].filter(Boolean).join(' · ') || '—' ]]</td>
+						{% if dt in ('sales-invoice', 'purchase-invoice') %}
+						<td data-label="Due" :style="overdue(r) ? 'color:#be123c;font-weight:700' : ''">[[ Hub.date(r.due_date) ]]</td>
+						{% endif %}
+						{% if dt == 'purchase-invoice' %}<td data-label="Supplier Bill">[[ r.bill_no || '—' ]]</td>{% endif %}
+						{% if dt == 'delivery-note' %}<td data-label="Vehicle / LR">[[ [r.vehicle_no, r.lr_no].filter(Boolean).join(' · ') || '—' ]]</td>{% endif %}
+						{% if dt == 'payment-entry' %}
+						<td data-label="Type"><span class="hub-dir" :class="r.payment_type === 'Receive' ? 'in' : (r.payment_type === 'Pay' ? 'out' : 'int')">[[ r.payment_type ]]</span></td>
+						<td data-label="Mode">[[ r.mode_of_payment || '—' ]]</td>
+						<td data-label="Reference No">[[ r.reference_no || '—' ]]</td>
+						{% endif %}
+						{% if dt == 'journal-entry' %}
+						<td data-label="Voucher Type">[[ r.voucher_type ]]</td>
+						<td data-label="Cheque / Ref No">[[ r.cheque_no || '—' ]]</td>
+						{% endif %}
 						<td data-label="Amount" class="num"><b>[[ Hub.money(r.grand_total) ]]</b></td>
-						<td data-label="Outstanding" class="num" v-if="dt !== 'delivery-note'" :style="r.outstanding_amount > 0 ? 'color:#be123c;font-weight:700' : 'color:#94a3b8'">[[ r.docstatus === 1 ? Hub.money(r.outstanding_amount) : '—' ]]</td>
-						<td data-label="Billed" v-if="dt === 'delivery-note'"><span><span class="hub-prog"><i :style="'width:' + Math.min(100, r.per_billed || 0) + '%'"></i></span><span class="small">[[ Math.round(r.per_billed || 0) ]]%</span></span></td>
+						{% if dt in ('sales-invoice', 'purchase-invoice') %}
+						<td data-label="Outstanding" class="num" :style="r.outstanding_amount > 0 ? 'color:#be123c;font-weight:700' : 'color:#94a3b8'">[[ r.docstatus === 1 ? Hub.money(r.outstanding_amount) : '—' ]]</td>
+						{% endif %}
+						{% if dt == 'delivery-note' %}
+						<td data-label="Billed"><span><span class="hub-prog"><i :style="'width:' + Math.min(100, r.per_billed || 0) + '%'"></i></span><span class="small">[[ Math.round(r.per_billed || 0) ]]%</span></span></td>
+						{% endif %}
 						<td data-label="Status" class="hub-hide-phone"><span class="hub-badge" :class="Hub.status(r.status, r.docstatus)">[[ r.status || 'Draft' ]]</span></td>
 					</tr>
 				</tbody>
 			</table>
-			<div class="hub-more" v-if="res.more"><button class="hub-btn" @click="more" :disabled="loading">[[ loading ? 'Loading…' : 'Load more' ]]</button></div>
 		</div>
+		<div class="hub-pager">
+			<div class="info">Showing [[ res.start + 1 ]]–[[ res.start + res.rows.length ]] of [[ res.count ]]</div>
+			<div class="nav">
+				<button class="pg" :disabled="page <= 1 || loading" @click="go(page - 1)" title="Previous page">‹</button>
+				<template v-for="(p, i) in pageList">
+					<span v-if="p === '…'" :key="'g' + i" class="gap">…</span>
+					<button v-else :key="'p' + p" class="pg" :class="{ on: p === page }" :disabled="loading" @click="go(p)">[[ p ]]</button>
+				</template>
+				<button class="pg" :disabled="page >= pages || loading" @click="go(page + 1)" title="Next page">›</button>
+				<select v-model.number="size" @change="reload(1)" title="Rows per page">
+					<option :value="25">25 / page</option><option :value="50">50 / page</option><option :value="100">100 / page</option>
+				</select>
+			</div>
+		</div>
+		</template>
 	</div>
 </div>
 {% endblock %}
@@ -88,11 +145,13 @@ new Vue({
 	delimiters: ["[[", "]]"],
 	data: function () {
 		var q = new URLSearchParams(location.search);
-		var status = q.get("status") || "";
+		var size = parseInt(q.get("size"), 10);
 		return {
-			Hub: Hub, dt: DT, res: null, loading: false,
-			txt: q.get("q") || "", status: status,
+			// read the company before the address bar is rewritten (sync drops the ?company= the link came with)
+			Hub: Hub, dt: DT, company: Hub.company(), res: null, loading: false,
+			txt: q.get("q") || "", status: q.get("status") || "",
 			preset: q.get("range") || "month", from: q.get("from") || "", to: q.get("to") || "",
+			page: Math.max(1, parseInt(q.get("page"), 10) || 1), size: [25, 50, 100].indexOf(size) > -1 ? size : 25,
 			presets: [
 				{ key: "month", label: "This month" }, { key: "last", label: "Last month" },
 				{ key: "fy", label: "This year" }, { key: "all", label: "All" }, { key: "custom", label: "Custom" },
@@ -101,7 +160,7 @@ new Vue({
 	},
 	computed: {
 		chipList: function () {
-			var c = this.res.counts, order = ["Outstanding", "Draft", "Unpaid", "Partly Paid", "Overdue", "Paid", "To Bill", "Completed", "Return", "Credit Note Issued", "Debit Note Issued", "Return Issued", "Cancelled"];
+			var c = this.res.counts, order = ["Outstanding", "Draft", "Unpaid", "Partly Paid", "Overdue", "Paid", "To Bill", "Completed", "Submitted", "Return", "Credit Note Issued", "Debit Note Issued", "Return Issued", "Cancelled"];
 			var keys = Object.keys(c).filter(function (k) { return c[k]; });
 			return keys.sort(function (a, b) {
 				var ia = order.indexOf(a), ib = order.indexOf(b);
@@ -116,6 +175,19 @@ new Vue({
 			if (this.preset === "all") return "all dates";
 			return Hub.date(this.from) + " to " + Hub.date(this.to);
 		},
+		pages: function () { return this.res ? Math.max(1, Math.ceil(this.res.count / this.size)) : 1; },
+		// 1 … 4 5 [6] 7 8 … 20
+		pageList: function () {
+			var n = this.pages, p = this.page, out = [], i;
+			if (n <= 7) { for (i = 1; i <= n; i++) out.push(i); return out; }
+			out.push(1);
+			var a = Math.max(2, p - 2), b = Math.min(n - 1, p + 2);
+			if (a > 2) out.push("…");
+			for (i = a; i <= b; i++) out.push(i);
+			if (b < n - 1) out.push("…");
+			out.push(n);
+			return out;
+		},
 	},
 	methods: {
 		range: function () {
@@ -126,35 +198,38 @@ new Vue({
 			else if (this.preset === "fy") { this.from = Hub.boot.fy_start; this.to = Hub.boot.fy_end; }
 			else if (this.preset === "all") { this.from = ""; this.to = ""; }
 		},
-		args: function (start) {
-			return { dt: this.dt, company: Hub.company(), status: this.status, txt: this.txt,
-				from_date: this.from, to_date: this.to, start: start || 0, page_length: 50 };
-		},
 		sync: function () {
 			var q = new URLSearchParams({ dt: this.dt });
 			if (this.status) q.set("status", this.status);
 			if (this.txt) q.set("q", this.txt);
 			q.set("range", this.preset);
 			if (this.preset === "custom" && this.from && this.to) { q.set("from", this.from); q.set("to", this.to); }
+			if (this.page > 1) q.set("page", this.page);
+			if (this.size !== 25) q.set("size", this.size);
 			history.replaceState(null, "", "/hub/list?" + q.toString());
 		},
-		reload: function () {
+		// page: go to that page (filters changed → page 1)
+		reload: function (page) {
 			var vm = this;
+			if (page) vm.page = page;
 			vm.sync();
-			Hub.call("get_doc_list", vm.args()).then(function (r) { vm.res = r; });
-		},
-		reloadSoon: Hub.debounce(function () { this.reload(); }, 300),
-		more: function () {
-			var vm = this;
 			vm.loading = true;
-			Hub.call("get_doc_list", vm.args(vm.res.rows.length)).then(function (r) {
-				vm.res.rows = vm.res.rows.concat(r.rows);
-				vm.res.more = r.more;
-				vm.loading = false;
-			});
+			Hub.call("get_doc_list", { dt: vm.dt, company: vm.company, status: vm.status, txt: vm.txt,
+				from_date: vm.from, to_date: vm.to, start: (vm.page - 1) * vm.size, page_length: vm.size,
+			}).then(function (r) {
+				vm.res = r; vm.loading = false;
+				// e.g. a filter left fewer pages than the page we were on
+				if (!r.rows.length && r.count && vm.page > 1) vm.reload(Math.ceil(r.count / vm.size));
+			}, function () { vm.loading = false; });
 		},
-		setPreset: function (p) { this.preset = p; this.range(); if (p !== "custom" || (this.from && this.to)) this.reload(); },
-		setStatus: function (s) { this.status = s; this.reload(); },
+		go: function (p) {
+			if (p < 1 || p > this.pages || p === this.page) return;
+			this.reload(p);
+			window.scrollTo({ top: 0, behavior: "smooth" });
+		},
+		reloadSoon: Hub.debounce(function () { this.reload(1); }, 300),
+		setPreset: function (p) { this.preset = p; this.range(); if (p !== "custom" || (this.from && this.to)) this.reload(1); },
+		setStatus: function (s) { this.status = s; this.reload(1); },
 		overdue: function (r) { return r.docstatus === 1 && r.outstanding_amount > 0 && r.due_date && r.due_date < Hub.today(); },
 		open: function (r, e) {
 			if (e.target.closest("a")) return;

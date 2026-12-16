@@ -1,0 +1,228 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_content %}
+<div id="je" v-cloak>
+	<a class="hub-back" :href="editName ? Hub.url.doc('journal-entry', editName) : '/hub/list?dt=journal-entry'">← [[ editName || 'Journal Entries' ]]</a>
+	<div v-if="loadErr" class="hub-card hub-empty"><div class="big">🔒</div>[[ loadErr ]]</div>
+	<template v-else>
+	<div class="si-bar">
+		<div class="ttl">
+			<b>[[ editName ? 'Edit ' + editName : 'New Journal Entry' ]]</b>
+			<span class="si-chip" :class="{ busy: busy }">[[ busy ? 'Calculating…' : (editName ? 'Draft · not saved' : 'Not Saved') ]]</span>
+		</div>
+		<div class="acts">
+			<button class="hub-btn" @click="save(0)" :disabled="saving || !canSave">💾 [[ editName ? 'Save' : 'Save Draft' ]]</button>
+			<button class="hub-btn primary" @click="save(1)" :disabled="saving || !canSave">✅ Save &amp; Submit</button>
+		</div>
+	</div>
+
+	<div v-if="error" class="si-msg err">⚠️ [[ error ]]</div>
+	<div v-if="notes.length" class="si-msg warn">ERPNext says:<ul><li v-for="(n, i) in notes" :key="i">[[ n ]]</li></ul></div>
+
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Details</span><span class="small muted">[[ company ]]</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>Entry Type <span class="req">*</span></label>
+				<select v-model="inp.voucher_type" @change="recalc">
+					<option v-for="v in meta.voucher_types" :key="v" :value="v">[[ v ]]</option>
+				</select></div>
+			<div class="si-f"><label>Posting Date <span class="req">*</span></label><input type="date" v-model="inp.posting_date" @change="recalc"></div>
+			<div class="si-f"><label>Title</label><input :value="doc.title || ''" readonly><div class="hint">Set by ERPNext</div></div>
+			<div class="si-f"><label>Reference Number</label><input v-model="inp.cheque_no" @change="recalc" placeholder="Cheque / UTR no"></div>
+			<div class="si-f"><label>Reference Date</label><input type="date" v-model="inp.cheque_date" @change="recalc"></div>
+		</div>
+	</div>
+
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Accounting Entries</span><span class="small muted">Party is asked for only when the account needs one</span></div>
+		<div class="hub-card-b">
+			<div class="hub-table-wrap">
+				<table class="si-t" style="min-width:1180px">
+					<thead><tr><th style="width:40px">#</th><th style="width:25%">Account</th><th style="width:19%">Party</th><th style="width:25%">Reference</th>
+						<th class="num" style="width:130px">Debit (INR)</th><th class="num" style="width:130px">Credit (INR)</th><th style="width:44px"></th></tr></thead>
+					<tbody>
+						<tr v-for="(r, i) in inp.accounts" :key="r.key">
+							<td class="muted">[[ i + 1 ]]</td>
+							<td><hub-combo v-model="r.account" :options="accountOpts" placeholder="Search account…" @change="accountChanged(r)"></hub-combo>
+								<div class="sub" v-if="out(r).account_type">[[ out(r).account_type ]]</div></td>
+							<td>
+								<template v-if="partyType(r)">
+									<hub-combo v-model="r.party" :options="partyType(r) === 'Supplier' ? supplierOpts : customerOpts"
+										:placeholder="'Search ' + partyType(r).toLowerCase() + '…'" @change="partyChanged(r)"></hub-combo>
+									<div class="sub">[[ partyType(r) ]]</div>
+								</template>
+								<span v-else class="muted">—</span>
+							</td>
+							<td>
+								<div class="je-ref">
+									<select v-model="r.reference_type" @change="refTypeChanged(r)" title="Reference Type">
+										<option value="">— no reference —</option>
+										<option v-for="t in meta.reference_types" :key="t" :value="t">[[ t ]]</option>
+									</select>
+									<hub-combo v-if="r.reference_type" v-model="r.reference_name" :options="r.refOpts || []"
+										:placeholder="r.refLoading ? 'Loading…' : (r.refOpts && !r.refOpts.length ? 'Nothing to link' : 'Search ' + r.reference_type.toLowerCase() + '…')"
+										@change="refPicked(r)"></hub-combo>
+								</div>
+							</td>
+							<td><input class="num" type="text" inputmode="decimal" :value="r.debit_in_account_currency || ''" @input="setAmt(r, 'debit_in_account_currency', $event.target.value)"></td>
+							<td><input class="num" type="text" inputmode="decimal" :value="r.credit_in_account_currency || ''" @input="setAmt(r, 'credit_in_account_currency', $event.target.value)"></td>
+							<td><button class="x" @click="removeRow(i)" title="Remove row">×</button></td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+			<button class="hub-btn si-add" @click="addRow">＋ Add Row</button>
+		</div>
+	</div>
+
+	<div class="hub-grid-2">
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">User Remark</span></div>
+			<div class="hub-card-b si-f"><input v-model="inp.user_remark" @change="recalc" placeholder="Narration"></div>
+		</div>
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">Totals</span></div>
+			<div class="hub-card-b">
+				<div class="si-tot">
+					<span class="k">Total Debit</span><span class="v">[[ Hub.money(doc.total_debit || 0) ]]</span>
+					<span class="k">Total Credit</span><span class="v">[[ Hub.money(doc.total_credit || 0) ]]</span>
+					<span class="k grand">Difference</span><span class="v grand" :style="doc.difference ? 'color:#be123c' : ''">[[ Hub.money(doc.difference || 0) ]]</span>
+				</div>
+				<div class="si-words" v-if="doc.difference">Debit and credit must be equal before you can submit.</div>
+				<div class="si-words" v-else-if="doc.total_amount_in_words">[[ doc.total_amount_in_words ]]</div>
+			</div>
+		</div>
+	</div>
+	</template>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+(function () {
+	var seq = 0, uid = 0;
+	var key = function () { return "a" + (++uid); };
+	var blank = function () { return { key: key(), row: null, account: "", party: "", reference_type: "", reference_name: "", refOpts: null, refLoading: false,
+		debit_in_account_currency: null, credit_in_account_currency: null }; };
+	var opts = function (list) { return (list || []).map(function (x) { return { value: x.name, label: x.label || "" }; }); };
+	new Vue({
+		el: "#je",
+		delimiters: ["[[", "]]"],
+		data: function () {
+			return {
+				Hub: Hub, company: Hub.company(), editName: new URLSearchParams(location.search).get("name") || "", loadErr: "",
+				meta: { voucher_types: ["Journal Entry"], reference_types: [], accounts: [], customers: [], suppliers: [] },
+				// Only what the user types; party type, account type, exchange rate, totals and title come from ERPNext
+				inp: { voucher_type: "Journal Entry", posting_date: Hub.today(), cheque_no: "", cheque_date: "", user_remark: "", accounts: [blank(), blank()] },
+				doc: { accounts: [] }, rowMap: [], notes: [], error: "", busy: false, saving: false,
+			};
+		},
+		computed: {
+			canSave: function () { return this.inp.accounts.filter(function (r) { return r.account; }).length >= 2; },
+			accountOpts: function () { return this.meta.accounts.map(function (a) { return { value: a.name, label: a.account_type || "" }; }); },
+			customerOpts: function () { return opts(this.meta.customers); },
+			supplierOpts: function () { return opts(this.meta.suppliers); },
+			accountType: function () { var m = {}; this.meta.accounts.forEach(function (a) { m[a.name] = a.account_type; }); return m; },
+		},
+		methods: {
+			out: function (r) { var i = this.rowMap.indexOf(r.key); return i === -1 ? {} : (this.doc.accounts[i] || {}); },
+			// Party type as ERPNext sets it (Receivable → Customer, Payable → Supplier)
+			partyType: function (r) {
+				var t = this.out(r).party_type;
+				if (t !== undefined && this.out(r).account === r.account) return t;
+				var at = this.accountType[r.account];
+				return at === "Receivable" ? "Customer" : (at === "Payable" ? "Supplier" : "");
+			},
+			addRow: function () { this.inp.accounts.push(blank()); },
+			removeRow: function (i) { this.inp.accounts.splice(i, 1); if (!this.inp.accounts.length) this.addRow(); this.recalc(); },
+			accountChanged: function (r) { r.party = ""; r.reference_name = ""; r.refOpts = null; this.loadRefs(r); this.recalc(); },
+			partyChanged: function (r) { r.reference_name = ""; this.loadRefs(r); this.recalc(); },
+			refTypeChanged: function (r) { r.reference_name = ""; r.refOpts = null; this.loadRefs(r); this.recalc(); },
+			// Documents this row may refer to (same filters as the desk's Reference Name field)
+			loadRefs: function (r) {
+				if (!r.reference_type || !r.account) { r.refOpts = r.reference_type ? [] : null; return; }
+				r.refLoading = true;
+				Hub.call("je_references", { company: this.company, reference_type: r.reference_type, account: r.account,
+					party_type: this.partyType(r) || null, party: r.party || null, cost_center: (this.out(r).cost_center || null) })
+					.then(function (list) { r.refOpts = list || []; r.refLoading = false; }, function () { r.refOpts = []; r.refLoading = false; });
+			},
+			// Desk behaviour: picking an invoice with no amount yet fills the outstanding (ERPNext's get_outstanding)
+			refPicked: function (r) {
+				var vm = this;
+				if (!r.reference_name || r.debit_in_account_currency || r.credit_in_account_currency
+					|| ["Sales Invoice", "Purchase Invoice", "Journal Entry"].indexOf(r.reference_type) === -1) return vm.recalc();
+				Hub.call("erpnext.accounts.doctype.journal_entry.journal_entry.get_outstanding", { args: JSON.stringify({
+					doctype: r.reference_type, docname: r.reference_name, party: r.party, account: r.account,
+					account_currency: vm.out(r).account_currency, company: vm.company }) }).then(function (res) {
+					if (res) ["debit_in_account_currency", "credit_in_account_currency"].forEach(function (f) { if (res[f] != null) r[f] = res[f]; });
+					vm.recalc();
+				}, function () { vm.recalc(); });
+			},
+			setAmt: function (r, f, v) {
+				var n = v === "" ? null : parseFloat(String(v).replace(",", "."));
+				r[f] = n;
+				// a row is either debit or credit
+				if (n) r[f === "debit_in_account_currency" ? "credit_in_account_currency" : "debit_in_account_currency"] = null;
+				this.recalcSoon();
+			},
+			payload: function () {
+				var i = this.inp, rows = i.accounts.filter(function (r) { return r.account; });
+				this.pendingMap = rows.map(function (r) { return r.key; });
+				return { name: this.editName || null, company: this.company, voucher_type: i.voucher_type, posting_date: i.posting_date,
+					cheque_no: i.cheque_no, cheque_date: i.cheque_date, user_remark: i.user_remark,
+					accounts: rows.map(function (r) {
+						return { name: r.row, account: r.account, party: r.party, reference_type: r.reference_type, reference_name: r.reference_name,
+							debit_in_account_currency: r.debit_in_account_currency || 0,
+							credit_in_account_currency: r.credit_in_account_currency || 0 };
+					}),
+				};
+			},
+			recalcSoon: Hub.debounce(function () { this.recalc(); }, 450),
+			recalc: function () {
+				var vm = this, my = ++seq, body = vm.payload(), map = vm.pendingMap;
+				if (!body.accounts.length) { vm.doc = { accounts: [] }; vm.rowMap = []; vm.notes = []; return; }
+				vm.busy = true;
+				Hub.post("je_compute", { doc: JSON.stringify(body) }).then(function (r) {
+					if (my !== seq) return;
+					vm.doc = r.doc; vm.rowMap = map; vm.error = ""; vm.busy = false;
+					vm.notes = vm.canSave ? (r.warnings || []) : [];
+				}).catch(function (e) { if (my === seq) { vm.error = e.message; vm.busy = false; } });
+			},
+			save: function (submit) {
+				var vm = this;
+				if (!submit) return vm.doSave(0);
+				Hub.confirm({ title: "Save and submit this Journal Entry?", ok: "Save & Submit",
+					message: "A submitted journal entry posts to the accounts and can only be cancelled, not edited." })
+					.then(function (yes) { if (yes) vm.doSave(1); });
+			},
+			doSave: function (submit) {
+				var vm = this;
+				vm.saving = true; vm.error = "";
+				Hub.post("je_save", { doc: JSON.stringify(vm.payload()), submit: submit ? 1 : 0 }).then(function (r) {
+					location.href = Hub.url.doc("journal-entry", r.name);
+				}).catch(function (e) { vm.error = e.message; vm.saving = false; });
+			},
+		},
+		mounted: function () {
+			var vm = this;
+			var meta = function () { return Hub.call("je_form_data", { company: vm.company }).then(function (m) { vm.meta = m; }); };
+			if (!vm.editName) return meta();
+			Hub.call("je_load", { name: vm.editName }).then(function (r) {
+				var x = r.inputs;
+				vm.company = x.company;
+				var sel = document.querySelector(".hub-company");
+				if (sel) sel.value = x.company;
+				["voucher_type", "posting_date", "cheque_no", "cheque_date", "user_remark"].forEach(function (f) { if (x[f] != null) vm.inp[f] = x[f]; });
+				vm.inp.accounts = (x.accounts || []).map(function (a) {
+					return Object.assign(blank(), a, { key: key(), row: a.name, party: a.party || "" });
+				});
+				if (!vm.inp.accounts.length) vm.inp.accounts = [blank(), blank()];
+				vm.doc = r.doc; vm.rowMap = vm.inp.accounts.map(function (a) { return a.key; });
+				vm.inp.accounts.forEach(function (a) { if (a.reference_type) vm.loadRefs(a); });
+				meta();
+			}, function () { vm.loadErr = "This journal entry could not be opened. It may already be submitted, or you may not have permission."; });
+		},
+	});
+})();
+</script>
+{% endblock %}

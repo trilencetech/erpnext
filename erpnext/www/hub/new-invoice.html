@@ -1,0 +1,332 @@
+{% extends "templates/hub/base.html" %}
+
+
+{% block hub_content %}
+<div id="si" v-cloak>
+	<a class="hub-back" :href="editName ? Hub.url.doc('sales-invoice', editName) : '/hub/list?dt=sales-invoice'">← [[ editName || 'Sales Invoices' ]]</a>
+	<div v-if="loadErr" class="hub-card hub-empty"><div class="big">🔒</div>[[ loadErr ]]</div>
+	<template v-else>
+
+	<div class="si-bar">
+		<div class="ttl">
+			<b>[[ editName ? 'Edit ' + editName : 'New Sales Invoice' ]]</b>
+			<span class="si-chip" :class="{ busy: busy }">[[ busy ? 'Calculating…' : (editName ? 'Draft · not saved' : 'Not Saved') ]]</span>
+		</div>
+		<div class="acts">
+			<button class="hub-btn" @click="save(0)" :disabled="saving || !canSave">💾 [[ editName ? 'Save' : 'Save Draft' ]]</button>
+			<button class="hub-btn primary" @click="save(1)" :disabled="saving || !canSave">✅ Save &amp; Submit</button>
+		</div>
+	</div>
+
+	<div v-if="error" class="si-msg err">⚠️ [[ error ]]</div>
+	<div v-if="notes.length" class="si-msg warn">ERPNext says:<ul><li v-for="(n, i) in notes" :key="i">[[ n ]]</li></ul></div>
+
+	<!-- Details -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Details</span><span class="small muted">[[ company ]]</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>Invoice No</label><input :value="editName || meta.next_no || ''" readonly><div class="hint">[[ editName ? 'Draft invoice' : 'Assigned by ERPNext when saved' ]]</div></div>
+			<div class="si-f"><label>Date <span class="req">*</span></label><input type="date" v-model="inp.posting_date" :readonly="!inp.set_posting_time" @change="recalc"></div>
+			<div class="si-f"><label class="si-check" style="margin-top:22px"><input type="checkbox" v-model="inp.set_posting_time" @change="recalc"> Edit Posting Date and Time</label></div>
+
+			<div class="si-f"><label>Customer <span class="req">*</span></label>
+				<hub-combo :value="inp.customer" :options="customerOpts" placeholder="Search customer…" @change="custText = $event; pickCustomer()"></hub-combo>
+				<div class="hint" v-if="doc.customer_name && doc.customer_name !== inp.customer">[[ doc.customer_name ]]</div>
+			</div>
+			<div class="si-f"><label>Posting Time</label><input :value="String(doc.posting_time || '').split('.')[0]" readonly></div>
+			<div class="si-f"><label>Payment Due Date <span class="req">*</span></label><input type="date" :value="inp.due_date || doc.due_date || ''" @change="inp.due_date = $event.target.value; recalc()"></div>
+
+			<div class="si-f"><label>Company <span class="req">*</span></label><input :value="company" readonly><div class="hint">[[ editName ? 'Company of this draft' : 'Change from the top bar' ]]</div></div>
+			<div class="si-f"><label>Delivery Challan</label>
+				<select v-model="inp.delivery_challan" @change="recalc" :disabled="!inp.customer">
+					<option value="">[[ inp.customer ? (meta.delivery_notes.length ? '— none —' : 'No delivery notes to bill') : 'Choose a customer first' ]]</option>
+					<option v-for="d in meta.delivery_notes" :key="d.name" :value="d.name">[[ d.name ]] · [[ Hub.date(d.posting_date) ]] · [[ Hub.money(d.grand_total) ]]</option>
+				</select>
+			</div>
+			<div class="si-f" v-if="doc.place_of_supply"><label>Place of Supply</label><input :value="doc.place_of_supply" readonly><div class="hint" v-if="doc.billing_address_gstin">GSTIN [[ doc.billing_address_gstin ]]</div></div>
+		</div>
+	</div>
+
+	<!-- Items -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Items</span><span class="small muted">[[ doc.total_qty ? 'Total qty ' + doc.total_qty : '' ]]</span></div>
+		<div class="hub-card-b">
+			<div class="hub-table-wrap">
+				<table class="si-t">
+					<thead><tr><th style="width:44px">#</th><th style="width:26%">Item</th><th>Description</th><th class="num" style="width:110px">Quantity</th>
+						<th class="num" style="width:140px">Rate (INR)</th><th class="num" style="width:140px">Amount (INR)</th><th class="num" style="width:100px">Sheets</th><th style="width:44px"></th></tr></thead>
+					<tbody>
+						<tr v-for="(r, i) in inp.items" :key="r.key" :class="{ auto: r.item_code === 'FREIGHT' && r.auto }">
+							<td class="muted">[[ i + 1 ]]</td>
+							<td><hub-combo v-model="r.item_code" :options="itemOpts" :readonly="r.auto" placeholder="Search item…" @change="itemChanged(r)"></hub-combo>
+								<div class="sub" v-if="out(r).item_name && out(r).item_name !== r.item_code">[[ out(r).item_name ]]</div></td>
+							<td><input :value="r.description != null ? r.description : stripHtml(out(r).description)" @change="r.description = $event.target.value; recalc()" :readonly="r.auto"></td>
+							<td><input class="num" type="text" inputmode="decimal" v-model.number="r.qty" @input="recalcSoon" :readonly="r.auto"></td>
+							<td><input class="num" type="text" inputmode="decimal" :value="r.rate != null ? r.rate : out(r).rate" @input="r.rate = num($event.target.value); recalcSoon()" :readonly="r.auto">
+								<div class="sub" v-if="out(r).uom">per [[ out(r).uom ]]</div></td>
+							<td class="num ro">[[ Hub.money(out(r).amount || 0) ]]</td>
+							<td><input class="num" type="text" inputmode="decimal" v-model.number="r.gpp_sheets" @input="recalcSoon" :readonly="r.auto"></td>
+							<td><button class="x" v-if="!r.auto" @click="removeItem(i)" title="Remove row">×</button></td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+			<button class="hub-btn si-add" @click="addItem">＋ Add Row</button>
+		</div>
+	</div>
+
+	<!-- Less / Deductions -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h si-less-h" :class="{ closed: !showLess }" @click="showLess = !showLess">
+			<span class="t">Less / Deductions</span><span class="small muted" v-if="doc.total_less_amount">Total less [[ Hub.money(doc.total_less_amount) ]] · applied as discount</span>
+		</div>
+		<div class="hub-card-b" v-show="showLess">
+			<div class="hub-table-wrap">
+				<table class="si-t" style="min-width:620px">
+					<thead><tr><th style="width:44px">#</th><th>Less Item Description</th><th class="num" style="width:150px">Weight (Kgs)</th><th class="num" style="width:150px">Rate</th><th class="num" style="width:150px">Amount</th><th style="width:44px"></th></tr></thead>
+					<tbody>
+						<tr v-for="(l, i) in inp.less_items" :key="l.key">
+							<td class="muted">[[ i + 1 ]]</td>
+							<td><input v-model="l.less_item_description" @change="recalc"></td>
+							<td><input class="num" type="text" inputmode="decimal" v-model.number="l.less_weight" @input="recalcSoon"></td>
+							<td><input class="num" type="text" inputmode="decimal" v-model.number="l.less_rate" @input="recalcSoon"></td>
+							<td class="num ro">[[ Hub.money((doc.less_items[i] || {}).less_amount || 0) ]]</td>
+							<td><button class="x" @click="inp.less_items.splice(i, 1); recalc()">×</button></td>
+						</tr>
+						<tr v-if="!inp.less_items.length"><td colspan="6" class="muted" style="text-align:center;padding:14px">No deductions</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<button class="hub-btn si-add" @click="inp.less_items.push({ key: key(), less_item_description: '', less_weight: null, less_rate: null })">＋ Add Row</button>
+		</div>
+	</div>
+
+	<!-- Total qty / Freight / Total -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-b si-sum">
+			<div class="si-f"><label>Total Quantity</label><input :value="doc.total_qty || 0" readonly></div>
+			<div class="si-f"><label>Freight</label><input type="text" inputmode="decimal" :value="inp.freight || ''" @input="setFreight($event.target.value)"><div class="hint">Added as a FREIGHT item row, like in ERPNext</div></div>
+			<div class="si-f"><label>Total (INR)</label><input :value="Hub.money(doc.total || 0)" readonly></div>
+		</div>
+	</div>
+
+	<!-- Taxes -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Taxes and Charges</span><span class="small muted">Template is picked by ERPNext from the customer's place of supply</span></div>
+		<div class="hub-card-b">
+			<div class="si-grid" style="margin-bottom:14px">
+				<div class="si-f"><label>Tax Category</label>
+					<select :value="inp.tax_category || doc.tax_category || ''" @change="inp.tax_category = $event.target.value; recalc()">
+						<option value=""></option><option v-for="t in meta.tax_categories" :key="t" :value="t">[[ t ]]</option>
+					</select></div>
+				<div class="si-f"><label>Sales Taxes and Charges Template</label>
+					<select :value="inp.taxes_and_charges || doc.taxes_and_charges || ''" @change="inp.taxes_and_charges = $event.target.value; recalc()">
+						<option value=""></option><option v-for="t in meta.templates" :key="t" :value="t">[[ t ]]</option>
+					</select></div>
+			</div>
+			<div class="hub-table-wrap">
+				<table class="si-t" style="min-width:620px">
+					<thead><tr><th style="width:44px">No.</th><th>Type</th><th>Account Head</th><th class="num">Tax Rate</th><th class="num">Amount</th><th class="num">Total</th></tr></thead>
+					<tbody>
+						<tr v-for="(t, i) in doc.taxes" :key="i"><td class="muted">[[ i + 1 ]]</td><td>[[ t.charge_type ]]</td><td>[[ t.account_head ]]</td>
+							<td class="num">[[ t.rate ]]%</td><td class="num ro">[[ Hub.money(t.tax_amount) ]]</td><td class="num ro">[[ Hub.money(t.total) ]]</td></tr>
+						<tr v-if="!(doc.taxes || []).length"><td colspan="6" class="muted" style="text-align:center;padding:14px">No taxes yet — choose a customer and items</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="si-tot" style="max-width:420px;margin:14px 0 0 auto"><span class="k">Total Taxes and Charges (INR)</span><span class="v">[[ Hub.money(doc.total_taxes_and_charges || 0) ]]</span></div>
+		</div>
+	</div>
+
+	<!-- Additional Discount + Totals -->
+	<div class="hub-grid-2">
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">Additional Discount</span><span class="small muted" v-if="doc.total_less_amount">Set by Less / Deductions</span></div>
+			<div class="hub-card-b si-grid" style="grid-template-columns:1fr 1fr">
+				<div class="si-f" style="grid-column:1/-1"><label>Apply Additional Discount On</label>
+					<select :value="inp.apply_discount_on || doc.apply_discount_on || 'Grand Total'" @change="inp.apply_discount_on = $event.target.value; recalc()" :disabled="!!doc.total_less_amount">
+						<option>Grand Total</option><option>Net Total</option>
+					</select></div>
+				<div class="si-f"><label>Additional Discount Percentage</label>
+					<input type="text" inputmode="decimal" :value="inp.additional_discount_percentage || ''" :disabled="!!doc.total_less_amount"
+						@input="inp.additional_discount_percentage = num($event.target.value); inp.discount_amount = null; recalcSoon()"></div>
+				<div class="si-f"><label>Additional Discount Amount (INR)</label>
+					<input type="text" inputmode="decimal" :value="doc.discount_amount || ''" :disabled="!!doc.total_less_amount"
+						@input="inp.discount_amount = num($event.target.value); inp.additional_discount_percentage = null; recalcSoon()"></div>
+			</div>
+		</div>
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">Totals</span></div>
+			<div class="hub-card-b">
+				<div class="si-tot">
+					<span class="k">Net Total</span><span class="v">[[ Hub.money(doc.net_total || 0) ]]</span>
+					<span class="k">Taxes</span><span class="v">[[ Hub.money(doc.total_taxes_and_charges || 0) ]]</span>
+					<span class="k">Grand Total (INR)</span><span class="v">[[ Hub.money(doc.grand_total || 0) ]]</span>
+					<span class="k">Rounding Adjustment (INR)</span><span class="v">[[ Hub.money(doc.rounding_adjustment || 0) ]]</span>
+					<span class="k grand">Rounded Total (INR)</span><span class="v grand">[[ Hub.money(doc.rounded_total || doc.grand_total || 0) ]]</span>
+				</div>
+				<div class="si-words" v-if="doc.in_words">[[ doc.in_words ]]</div>
+			</div>
+		</div>
+	</div>
+	</template>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+(function () {
+	var seq = 0, uid = 0;
+	var key = function () { return "k" + (++uid); };
+	var blankItem = function () { return { key: key(), item_code: "", qty: 1, rate: null, description: null, gpp_sheets: null }; };
+
+	// POST to the Hub API and return { message } or throw a readable error (ERPNext's own message)
+	function post(method, args) {
+		return fetch("/api/method/erpnext.hub_portal.api." + method, {
+			method: "POST", credentials: "same-origin",
+			headers: { "Content-Type": "application/json", "Accept": "application/json", "X-Frappe-CSRF-Token": frappe.csrf_token },
+			body: JSON.stringify(args),
+		}).then(function (res) {
+			return res.json().then(function (j) {
+				if (res.ok) return j.message;
+				var msg = "";
+				try { msg = JSON.parse(j._server_messages || "[]").map(function (m) { return JSON.parse(m).message; }).join(" · "); } catch (e) {}
+				msg = msg || (j.exception || "").split(":").slice(1).join(":").trim() || ("Request failed (" + res.status + ")");
+				throw new Error(msg.replace(/<[^>]+>/g, ""));
+			});
+		});
+	}
+
+	new Vue({
+		el: "#si",
+		delimiters: ["[[", "]]"],
+		data: function () {
+			return {
+				Hub: Hub, company: Hub.company(), editName: new URLSearchParams(location.search).get("name") || "", loadErr: "",
+				meta: { next_no: "", customers: [], items: [], templates: [], tax_categories: [], delivery_notes: [], income_account: "" },
+				// Only what the user types; everything else comes back from ERPNext
+				inp: { customer: "", posting_date: Hub.today(), set_posting_time: false, due_date: "", delivery_challan: "",
+					tax_category: "", taxes_and_charges: "", apply_discount_on: "", additional_discount_percentage: null,
+					discount_amount: null, freight: null, items: [blankItem()], less_items: [] },
+				custText: "", doc: { items: [], taxes: [], less_items: [] }, rowMap: [],
+				notes: [], error: "", busy: false, saving: false, showLess: false,
+			};
+		},
+		computed: {
+			customerOpts: function () { return this.meta.customers.map(function (c) { return { value: c.name, label: c.customer_name }; }); },
+			itemOpts: function () { return this.meta.items.map(function (i) { return { value: i.name, label: i.item_name, sub: i.stock_uom }; }); },
+			canSave: function () { return !!this.inp.customer && this.inp.items.some(function (r) { return r.item_code; }); },
+		},
+		methods: {
+			key: key,
+			num: function (v) { return v === "" || v == null ? null : parseFloat(String(v).replace(",", ".")); },
+			stripHtml: function (s) { return String(s || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(); },
+			out: function (r) { var i = this.rowMap.indexOf(r.key); return i === -1 ? {} : (this.doc.items[i] || {}); },
+			addItem: function () { this.inp.items.push(blankItem()); },
+			removeItem: function (i) { this.inp.items.splice(i, 1); if (!this.inp.items.length) this.addItem(); this.recalc(); },
+			itemChanged: function (r) {
+				// A different item: let ERPNext fetch its rate, description and UOM again
+				r.rate = null; r.description = null;
+				this.recalc();
+			},
+			pickCustomer: function () {
+				var v = (this.custText || "").trim();
+				var hit = this.meta.customers.find(function (c) { return c.name === v; })
+					|| (function (list) { var m = list.filter(function (c) { return (c.customer_name || "").toLowerCase() === v.toLowerCase(); }); return m.length === 1 ? m[0] : null; })(this.meta.customers);
+				var name = hit ? hit.name : "";
+				if (name === this.inp.customer) return;
+				if (hit) this.custText = hit.name;
+				// New customer: ERPNext picks its address, GST template, due date … again
+				this.inp.customer = name; this.inp.due_date = ""; this.inp.delivery_challan = "";
+				this.inp.taxes_and_charges = ""; this.inp.tax_category = "";
+				this.loadMeta(); this.recalc();
+			},
+			// Same as the desk client script: freight becomes a FREIGHT item row (qty 1, company income account)
+			setFreight: function (v) {
+				var f = this.num(v) || 0;
+				this.inp.freight = f || null;
+				var row = this.inp.items.find(function (r) { return r.item_code === "FREIGHT"; });
+				if (f > 0) {
+					if (!row) { row = blankItem(); row.item_code = "FREIGHT"; this.inp.items.push(row); }
+					row.auto = true; row.qty = 1; row.rate = f; row.income_account = this.meta.income_account;
+				} else if (row) {
+					this.inp.items.splice(this.inp.items.indexOf(row), 1);
+					if (!this.inp.items.length) this.addItem();
+				}
+				this.recalcSoon();
+			},
+			payload: function () {
+				var i = this.inp, rows = i.items.filter(function (r) { return r.item_code; });
+				this.pendingMap = rows.map(function (r) { return r.key; });
+				return { name: this.editName || null, company: this.company, customer: i.customer, set_posting_time: i.set_posting_time ? 1 : 0,
+					posting_date: i.set_posting_time ? i.posting_date : "", due_date: i.due_date, delivery_challan: i.delivery_challan,
+					tax_category: i.tax_category, taxes_and_charges: i.taxes_and_charges, apply_discount_on: i.apply_discount_on,
+					additional_discount_percentage: i.additional_discount_percentage, discount_amount: i.discount_amount, freight: i.freight,
+					items: rows.map(function (r) {
+						return { name: r.row || null, item_code: r.item_code, qty: r.qty, rate: r.rate, description: r.description, gpp_sheets: r.gpp_sheets, income_account: r.income_account };
+					}),
+					less_items: i.less_items.map(function (l) { return { less_item_description: l.less_item_description, less_weight: l.less_weight, less_rate: l.less_rate }; }),
+				};
+			},
+			recalcSoon: Hub.debounce(function () { this.recalc(); }, 450),
+			recalc: function () {
+				var vm = this, my = ++seq, body = vm.payload(), map = vm.pendingMap;
+				if (!body.items.length && !body.customer) { vm.doc = { items: [], taxes: [], less_items: [] }; vm.rowMap = []; vm.notes = []; return; }
+				vm.busy = true;
+				post("si_compute", { doc: JSON.stringify(body) }).then(function (r) {
+					if (my !== seq) return;           // a newer change is already being calculated
+					vm.doc = r.doc; vm.rowMap = map; vm.error = "";
+					// Before a customer and an item are chosen, "missing field" messages are expected
+					vm.notes = vm.canSave ? (r.warnings || []) : [];
+					if (!vm.inp.set_posting_time && r.doc.posting_date) vm.inp.posting_date = r.doc.posting_date;
+					vm.busy = false;
+				}).catch(function (e) { if (my === seq) { vm.error = e.message; vm.busy = false; } });
+			},
+			loadMeta: function () {
+				var vm = this;
+				return Hub.call("si_form_data", { company: vm.company, customer: vm.inp.customer || null }).then(function (m) { vm.meta = m; });
+			},
+			save: function (submit) {
+				var vm = this;
+				if (!submit) return vm.doSave(0);
+				Hub.confirm({ title: "Save and submit this Sales Invoice?", ok: "Save & Submit",
+					message: "A submitted invoice posts to the accounts and can only be cancelled, not edited." })
+					.then(function (yes) { if (yes) vm.doSave(1); });
+			},
+			doSave: function (submit) {
+				var vm = this;
+				vm.saving = true; vm.error = "";
+				post("si_save", { doc: JSON.stringify(vm.payload()), submit: submit ? 1 : 0 }).then(function (r) {
+					location.href = Hub.url.doc("sales-invoice", r.name);
+				}).catch(function (e) { vm.error = e.message; vm.saving = false; });
+			},
+		},
+		mounted: function () {
+			var vm = this;
+			if (!vm.editName) return vm.loadMeta();
+			// Editing a draft: load its values into the form, then let ERPNext calculate as usual
+			Hub.call("si_load", { name: vm.editName }).then(function (r) {
+				var x = r.inputs, inp = vm.inp;
+				vm.company = x.company;
+				// Show the draft's company in the top bar too (display only; the user's saved choice is not changed)
+				var sel = document.querySelector(".hub-company");
+				if (sel) sel.value = x.company;
+				["customer", "due_date", "delivery_challan", "tax_category", "taxes_and_charges", "apply_discount_on",
+					"additional_discount_percentage", "discount_amount", "freight"].forEach(function (f) { inp[f] = x[f] == null ? inp[f] : x[f]; });
+				inp.set_posting_time = !!x.set_posting_time;
+				inp.posting_date = x.posting_date || inp.posting_date;
+				inp.items = (x.items || []).map(function (it) {
+					return Object.assign(blankItem(), it, { key: key(), row: it.name, auto: it.item_code === "FREIGHT" && !!x.freight });
+				});
+				if (!inp.items.length) inp.items = [blankItem()];
+				inp.less_items = (x.less_items || []).map(function (l) { return Object.assign({ key: key() }, l); });
+				vm.showLess = inp.less_items.length > 0;
+				vm.custText = x.customer || "";
+				vm.doc = r.doc; vm.rowMap = inp.items.filter(function (it) { return it.item_code; }).map(function (it) { return it.key; });
+				vm.loadMeta();
+			}, function () { vm.loadErr = "This draft could not be opened for editing. It may already be submitted, or you may not have permission."; });
+		},
+	});
+})();
+</script>
+{% endblock %}

@@ -20,7 +20,19 @@ DOCTYPES = {
 		doctype="Delivery Note", party="customer", party_name="customer_name", label="Delivery Notes",
 		extra=["per_billed", "vehicle_no", "lr_no", "po_no"], has_outstanding=False,
 	),
+	"payment-entry": dict(
+		doctype="Payment Entry", party="party", party_name="party_name", label="Payment Entries",
+		amount="paid_amount", base_amount="base_paid_amount", extra=["payment_type", "party_type", "mode_of_payment", "reference_no"],
+		has_outstanding=False, has_return=False, has_currency=False, dashboard=False, new_url="/hub/new-payment",
+	),
+	"journal-entry": dict(
+		doctype="Journal Entry", party=None, party_name=None, label="Journal Entries",
+		amount="total_debit", base_amount="total_debit", extra=["voucher_type", "cheque_no", "title", "user_remark"],
+		search=["title", "cheque_no", "user_remark"], has_status=False,
+		has_outstanding=False, has_return=False, has_currency=False, dashboard=False, new_url="/hub/new-journal",
+	),
 }
+DOCSTATUS_LABEL = {0: "Draft", 1: "Submitted", 2: "Cancelled"}
 
 
 # ── page context (shared by every /hub page) ─────────────────────────────────
@@ -150,7 +162,7 @@ def get_dashboard(company):
 			dn_to_bill=count("Delivery Note", {"docstatus": 1, "status": "To Bill"}),
 		),
 		months=months, sales_series=sales_series, purchase_series=purchase_series,
-		recent={dt: recent(dt) for dt in DOCTYPES},
+		recent={dt: recent(dt) for dt, c in DOCTYPES.items() if c.get("dashboard", True)},
 	)
 
 
@@ -176,6 +188,10 @@ def get_doc_list(dt, company, status=None, txt=None, from_date=None, to_date=Non
 	c = _cfg(dt)
 	_check_company(company)
 	doctype = c["doctype"]
+	has_status = c.get("has_status", True)
+	amount, base_amount = c.get("amount", "grand_total"), c.get("base_amount", "base_grand_total")
+	page_length = max(1, min(int(page_length), 200))
+	start = max(0, int(start))
 
 	filters = {"company": company}
 	if from_date and to_date:
@@ -183,13 +199,19 @@ def get_doc_list(dt, company, status=None, txt=None, from_date=None, to_date=Non
 	or_filters = None
 	if txt:
 		like = f"%{txt.strip()}%"
-		or_filters = {"name": ["like", like], c["party"]: ["like", like], c["party_name"]: ["like", like]}
+		search = ([c["party"], c["party_name"]] if c["party"] else []) + c.get("search", [])
+		or_filters = {f: ["like", like] for f in ["name"] + search}
 
 	# Status counts ignore the status chip so every chip keeps its number
 	counts = {}
-	for r in frappe.get_list(doctype, fields=["status", "count(name) as n"], filters=filters, or_filters=or_filters,
-	                         group_by="status", order_by="status asc"):
-		counts[r.status or "Draft"] = r.n
+	if has_status:
+		for r in frappe.get_list(doctype, fields=["status", "count(name) as n"], filters=filters, or_filters=or_filters,
+		                         group_by="status", order_by="status asc"):
+			counts[r.status or "Draft"] = r.n
+	else:
+		for r in frappe.get_list(doctype, fields=["docstatus", "count(name) as n"], filters=filters, or_filters=or_filters,
+		                         group_by="docstatus", order_by="docstatus asc"):
+			counts[DOCSTATUS_LABEL[r.docstatus]] = r.n
 
 	if c["has_outstanding"]:
 		counts["Outstanding"] = frappe.get_list(
@@ -199,23 +221,38 @@ def get_doc_list(dt, company, status=None, txt=None, from_date=None, to_date=Non
 	# "Outstanding" is not a real status: every submitted invoice with money still due (unpaid, partly paid, overdue)
 	if status == "Outstanding" and c["has_outstanding"]:
 		filters.update(docstatus=1, outstanding_amount=[">", 0])
-	elif status:
+	elif status and has_status:
 		filters["status"] = status
+	elif status:
+		filters["docstatus"] = {v: k for k, v in DOCSTATUS_LABEL.items()}.get(status, 0)
 
-	fields = ["name", "posting_date", "status", "docstatus", "is_return", "currency", "grand_total", "base_grand_total",
-	          f"{c['party']} as party", f"{c['party_name']} as party_name"] + c["extra"]
+	fields = ["name", "posting_date", "docstatus", f"{amount} as grand_total", f"{base_amount} as base_grand_total"]
+	if has_status:
+		fields.append("status")
+	if c.get("has_return", True):
+		fields.append("is_return")
+	if c.get("has_currency", True):
+		fields.append("currency")
+	if c["party"]:
+		fields += [f"{c['party']} as party", f"{c['party_name']} as party_name"]
+	fields += c["extra"]
 	rows = frappe.get_list(doctype, fields=fields, filters=filters, or_filters=or_filters,
-	                       order_by="posting_date desc, creation desc",
-	                       limit_start=int(start), limit_page_length=min(int(page_length), 200))
+	                       order_by="posting_date desc, creation desc", limit_start=start, limit_page_length=page_length)
+	if not has_status:
+		for r in rows:
+			r.status = DOCSTATUS_LABEL[r.docstatus]
 
-	sum_fields = ["sum(base_grand_total) as total", "count(name) as n"]
+	# Number of documents matching the current filters (incl. the status chip), for page numbers
+	matching = frappe.get_list(doctype, fields=["count(name) as n"], filters=filters, or_filters=or_filters)[0].n
+
+	sum_fields = [f"sum({base_amount}) as total", "count(name) as n"]
 	if c["has_outstanding"]:
 		sum_fields.append("sum(outstanding_amount) as outstanding")
 	agg = frappe.get_list(doctype, fields=sum_fields, filters=dict(filters, docstatus=1), or_filters=or_filters)[0]
 
 	return dict(rows=rows, counts=counts, total=flt(agg.total, 2), submitted=agg.n,
 	            outstanding=flt(agg.get("outstanding"), 2), has_outstanding=c["has_outstanding"], label=c["label"],
-	            doctype=doctype, more=len(rows) == min(int(page_length), 200))
+	            doctype=doctype, count=matching, start=start, page_length=page_length, more=start + len(rows) < matching)
 
 
 # ── single document ──────────────────────────────────────────────────────────
@@ -226,6 +263,8 @@ def get_doc_detail(dt, name):
 	doc = frappe.get_doc(c["doctype"], name)
 	doc.check_permission("read")
 	meta = frappe.get_meta(c["doctype"])
+	if dt in ("payment-entry", "journal-entry"):
+		return _entry_detail(dt, c, doc, meta)
 
 	items = [dict(item_code=i.item_code, item_name=i.item_name, description=i.description, qty=flt(i.qty),
 	              uom=i.uom, rate=flt(i.rate), amount=flt(i.amount), hsn=i.get("gst_hsn_code"),
@@ -281,5 +320,911 @@ def get_doc_detail(dt, name):
 		total_qty=flt(doc.get("total_qty")), in_words=doc.get("base_in_words") or doc.get("in_words"),
 		payments=payments, linked=linked, formats=formats, default_format=default_format,
 		can_write=frappe.has_permission(c["doctype"], "write", doc=doc),
+		can_submit=doc.docstatus == 0 and bool(frappe.has_permission(c["doctype"], "submit", doc=doc)),
 		desk_url=f"/app/{frappe.scrub(c['doctype']).replace('_', '-')}/{quote(doc.name, safe='')}",
+	)
+
+
+def _entry_detail(dt, c, doc, meta):
+	"""Detail for Payment Entry / Journal Entry (values exactly as stored by ERPNext)."""
+	formats = frappe.get_all("Print Format", filters={"doc_type": c["doctype"], "disabled": 0}, pluck="name", order_by="name")
+	out = dict(
+		dt=dt, doctype=c["doctype"], name=doc.name, docstatus=doc.docstatus,
+		status=doc.get("status") or DOCSTATUS_LABEL[doc.docstatus], company=doc.company,
+		posting_date=str(doc.posting_date), title=doc.get("title"),
+		remarks=doc.get("remarks") or doc.get("user_remark") or "",
+		formats=formats, default_format=meta.default_print_format or (formats[0] if formats else "Standard"),
+		can_write=frappe.has_permission(c["doctype"], "write", doc=doc),
+		can_submit=doc.docstatus == 0 and bool(frappe.has_permission(c["doctype"], "submit", doc=doc)),
+		desk_url=f"/app/{frappe.scrub(c['doctype']).replace('_', '-')}/{quote(doc.name, safe='')}",
+	)
+	if dt == "payment-entry":
+		out.update(
+			payment_type=doc.payment_type, party_type=doc.party_type, party=doc.party, party_name=doc.party_name,
+			mode_of_payment=doc.mode_of_payment, paid_from=doc.paid_from, paid_to=doc.paid_to,
+			paid_amount=flt(doc.paid_amount), received_amount=flt(doc.received_amount),
+			total_allocated=flt(doc.total_allocated_amount), unallocated=flt(doc.unallocated_amount),
+			difference=flt(doc.difference_amount), reference_no=doc.reference_no,
+			reference_date=str(doc.reference_date or ""), in_words=doc.get("base_in_words") or doc.get("in_words"),
+			references=[dict(reference_doctype=r.reference_doctype, reference_name=r.reference_name,
+			                 due_date=str(r.due_date or ""), total_amount=flt(r.total_amount),
+			                 outstanding_amount=flt(r.outstanding_amount), allocated_amount=flt(r.allocated_amount))
+			            for r in doc.references],
+			deductions=[dict(account=d.account, amount=flt(d.amount)) for d in doc.get("deductions") or []],
+		)
+	else:
+		out.update(
+			voucher_type=doc.voucher_type, cheque_no=doc.cheque_no, cheque_date=str(doc.cheque_date or ""),
+			user_remark=doc.user_remark, total_debit=flt(doc.total_debit), total_credit=flt(doc.total_credit),
+			difference=flt(doc.difference), in_words=doc.get("total_amount_in_words"),
+			accounts=[dict(account=a.account, party_type=a.party_type, party=a.party,
+			               debit=flt(a.debit_in_account_currency), credit=flt(a.credit_in_account_currency),
+			               reference_type=a.reference_type, reference_name=a.reference_name, cost_center=a.cost_center)
+			          for a in doc.accounts],
+		)
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def submit_doc(dt, name):
+	"""Submit a draft through ERPNext's normal submit (permissions, validation and submit hooks all run)."""
+	c = _cfg(dt)
+	doc = frappe.get_doc(c["doctype"], name)
+	if doc.docstatus != 0:
+		frappe.throw(_("{0} {1} is not a draft").format(_(c["doctype"]), name))
+	doc.submit()
+	return dict(name=doc.name, docstatus=doc.docstatus, status=doc.get("status"))
+
+
+# ── New Sales Invoice (Hub form) ─────────────────────────────────────────────
+# The Hub form only collects what the user types. Every value ERPNext would fill or
+# calculate (party details, GST template and taxes, item details, totals, less items,
+# due date …) comes from ERPNext's own Sales Invoice code, run on the server.
+
+SI_HEADER_INPUTS = (
+	"company", "customer", "posting_date", "set_posting_time", "due_date", "delivery_challan",
+	"tax_category", "taxes_and_charges", "apply_discount_on", "additional_discount_percentage",
+	"discount_amount", "freight", "remarks",
+)
+SI_ITEM_INPUTS = ("item_code", "qty", "rate", "description", "gpp_sheets", "uom", "income_account")
+SI_LESS_INPUTS = ("less_item_description", "less_weight", "less_rate")
+
+
+# Fields that come from the customer; cleared when an edited draft gets a different customer so ERPNext fetches them again
+SI_PARTY_FIELDS = (
+	"customer_name", "customer_address", "address_display", "contact_person", "contact_display", "contact_mobile",
+	"contact_email", "shipping_address_name", "shipping_address", "territory", "customer_group", "tax_id",
+	"tax_category", "taxes_and_charges", "place_of_supply", "billing_address_gstin", "gst_category", "due_date",
+	"payment_terms_template", "debit_to", "selling_price_list", "delivery_challan",
+)
+# Item fields ERPNext fetches for an item; cleared when a row's item is changed
+SI_ITEM_FETCHED = (
+	"item_name", "description", "uom", "stock_uom", "conversion_factor", "price_list_rate", "rate", "income_account",
+	"item_tax_template", "gst_hsn_code", "size", "mm", "image", "item_group", "brand",
+)
+
+
+def _si_from_inputs(data):
+	"""Build a Sales Invoice from the user's inputs only: a new one, or an existing draft when data has a name."""
+	data = frappe.parse_json(data) or {}
+	_check_company(data.get("company"))
+	is_new = not data.get("name")
+
+	if is_new:
+		frappe.has_permission("Sales Invoice", "create", throw=True)
+		doc = frappe.new_doc("Sales Invoice")
+		for f in SI_HEADER_INPUTS:
+			if data.get(f) not in (None, ""):
+				doc.set(f, data[f])
+	else:
+		doc = frappe.get_doc("Sales Invoice", data["name"])
+		doc.check_permission("write")
+		if doc.docstatus != 0:
+			frappe.throw(_("Sales Invoice {0} is not a draft").format(doc.name))
+		if doc.company != data.get("company"):
+			frappe.throw(_("Sales Invoice {0} belongs to {1}").format(doc.name, doc.company))
+		if data.get("customer") != doc.customer:
+			for f in SI_PARTY_FIELDS:
+				if doc.meta.has_field(f):
+					doc.set(f, None)
+			doc.set("taxes", [])
+			doc.set("payment_schedule", [])
+		template_changed = (data.get("taxes_and_charges") or None) != (doc.taxes_and_charges or None)
+		for f in SI_HEADER_INPUTS:
+			if f == "company" or f not in data:
+				continue
+			if f == "taxes_and_charges" and not template_changed:
+				continue
+			doc.set(f, data[f] if data[f] != "" else None)
+		if template_changed:
+			doc.set("taxes", [])
+
+	item_meta = frappe.get_meta("Sales Invoice Item")
+	existing = {r.name: r for r in doc.get("items")} if not is_new else {}
+	rows = []
+	for row in data.get("items") or []:
+		if not row.get("item_code"):
+			continue
+		child = existing.get(row.get("name"))
+		if child:
+			# Keep the existing row (and its links, e.g. Delivery Note); update only what the user can change
+			if child.item_code != row["item_code"]:
+				for f in SI_ITEM_FETCHED:
+					if item_meta.has_field(f):
+						child.set(f, None)
+			for f in SI_ITEM_INPUTS:
+				if f in row and (row[f] not in (None, "") or f in ("gpp_sheets",)):
+					child.set(f, row[f])
+		else:
+			child = frappe.get_doc(dict({f: row[f] for f in SI_ITEM_INPUTS if row.get(f) not in (None, "")},
+			                            doctype="Sales Invoice Item", parenttype="Sales Invoice", parentfield="items"))
+		# Same as the desk client script: Size / MM come from the Item master
+		if item_meta.has_field("size") or item_meta.has_field("mm"):
+			size_mm = frappe.db.get_value("Item", child.item_code, ["size", "mm"], as_dict=True) or {}
+			for f in ("size", "mm"):
+				if item_meta.has_field(f) and size_mm.get(f) is not None:
+					child.set(f, size_mm[f])
+		rows.append(child)
+	doc.set("items", [])
+	for child in rows:
+		doc.append("items", child)
+
+	doc.set("less_items", [])
+	for row in data.get("less_items") or []:
+		if row.get("less_item_description") or row.get("less_weight") or row.get("less_rate"):
+			doc.append("less_items", {f: row.get(f) for f in SI_LESS_INPUTS})
+
+	# Same order as the desk form: picking the customer / items fetches party details (incl. the GST
+	# template and its taxes via India Compliance) and item details before anything is validated
+	try:
+		doc.set_missing_values()
+	except Exception:
+		pass  # e.g. no customer yet; validation reports what is missing
+	# A template chosen by the user replaces the tax rows with that template's rows (desk: get_taxes_and_charges)
+	if is_new and data.get("taxes_and_charges"):
+		doc.taxes_and_charges = data["taxes_and_charges"]
+		doc.set("taxes", [])
+	if doc.taxes_and_charges and not doc.get("taxes"):
+		doc.append_taxes_from_master()
+	return doc
+
+
+@frappe.whitelist()
+def si_load(name):
+	"""A draft Sales Invoice as Hub form inputs, for editing."""
+	doc = frappe.get_doc("Sales Invoice", name)
+	doc.check_permission("write")
+	if doc.docstatus != 0:
+		frappe.throw(_("Sales Invoice {0} is not a draft").format(name))
+	inputs = {f: doc.get(f) for f in SI_HEADER_INPUTS}
+	inputs["posting_date"] = str(doc.posting_date) if doc.posting_date else ""
+	inputs["due_date"] = str(doc.due_date) if doc.due_date else ""
+	inputs["name"] = doc.name
+	inputs["items"] = [dict(name=r.name, item_code=r.item_code, qty=r.qty, rate=r.rate, description=r.description,
+	                        gpp_sheets=r.get("gpp_sheets"), income_account=r.income_account) for r in doc.items]
+	inputs["less_items"] = [dict(less_item_description=r.less_item_description, less_weight=r.less_weight,
+	                             less_rate=r.less_rate) for r in doc.get("less_items") or []]
+	return dict(inputs=inputs, doc=_si_out(doc))
+
+
+def _si_out(doc):
+	d = doc.as_dict(convert_dates_to_str=True)
+	keep = ("name", "naming_series", "company", "customer", "customer_name", "posting_date", "posting_time",
+	        "set_posting_time", "due_date", "delivery_challan", "tax_category", "taxes_and_charges",
+	        "place_of_supply", "billing_address_gstin", "customer_address", "address_display", "currency",
+	        "selling_price_list", "debit_to", "apply_discount_on", "additional_discount_percentage",
+	        "discount_amount", "freight", "total_qty", "total", "net_total", "total_taxes_and_charges",
+	        "grand_total", "rounding_adjustment", "rounded_total", "in_words", "total_less_amount", "docstatus")
+	out = {k: d.get(k) for k in keep}
+	out["items"] = [{k: r.get(k) for k in ("item_code", "item_name", "description", "qty", "uom", "rate",
+	                                        "price_list_rate", "amount", "gpp_sheets", "size", "mm",
+	                                        "income_account", "gst_hsn_code")} for r in d.get("items", [])]
+	out["taxes"] = [{k: r.get(k) for k in ("charge_type", "account_head", "description", "rate",
+	                                        "tax_amount", "total")} for r in d.get("taxes", [])]
+	out["less_items"] = [{k: r.get(k) for k in ("less_item_description", "less_weight", "less_rate",
+	                                             "less_amount")} for r in d.get("less_items", [])]
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def si_compute(doc):
+	"""Preview: run Sales Invoice validation (ERPNext + India Compliance) without saving anything."""
+	si = _si_from_inputs(doc)
+	warnings = []
+	try:
+		si._action = "save"
+		# A real save names the invoice before validating; the preview uses a short placeholder
+		# (no number is taken from the series) so India Compliance's invoice-number checks can run
+		if si.is_new():
+			si.name = "PREVIEW"
+		si.run_method("validate")
+	except Exception as e:
+		# Not complete yet (e.g. no customer): still fill what ERPNext can and calculate totals
+		warnings.append(frappe.utils.strip_html_tags(str(e)) or e.__class__.__name__)
+		try:
+			si.recalc_less_items()
+			si.set_missing_values()
+			si.calculate_taxes_and_totals()
+		except Exception as e2:
+			warnings.append(frappe.utils.strip_html_tags(str(e2)))
+	finally:
+		frappe.db.rollback()
+	msgs = [frappe.utils.strip_html_tags(frappe.parse_json(m).get("message", "")) for m in frappe.local.message_log
+	        if isinstance(m, str)] if getattr(frappe.local, "message_log", None) else []
+	frappe.local.message_log = []
+	return dict(doc=_si_out(si), warnings=[w for w in warnings + msgs if w])
+
+
+@frappe.whitelist(methods=["POST"])
+def si_save(doc, submit=0):
+	"""Save (and optionally submit) through ERPNext's normal insert / save / submit."""
+	si = _si_from_inputs(doc)
+	if si.is_new():
+		si.insert()
+	else:
+		si.save()
+	if frappe.utils.cint(submit):
+		si.submit()
+	return dict(name=si.name, docstatus=si.docstatus)
+
+
+@frappe.whitelist()
+def si_form_data(company, customer=None):
+	_check_company(company)
+	from erpnext.stock.doctype.delivery_note.delivery_note import get_next_challan_number
+
+	out = dict(
+		next_no=get_next_challan_number(company, 0, "S"),
+		customers=frappe.get_list("Customer", filters={"disabled": 0}, fields=["name", "customer_name"],
+		                          order_by="customer_name asc", limit_page_length=0),
+		items=frappe.get_list("Item", filters={"disabled": 0, "is_sales_item": 1},
+		                      fields=["name", "item_name", "stock_uom"], order_by="item_name asc", limit_page_length=0),
+		templates=frappe.get_list("Sales Taxes and Charges Template", filters={"company": company, "disabled": 0},
+		                          pluck="name", order_by="name asc"),
+		tax_categories=frappe.get_list("Tax Category", filters={"disabled": 0}, pluck="name", order_by="name asc"),
+		income_account=frappe.get_cached_value("Company", company, "default_income_account"),
+		delivery_notes=[],
+	)
+	if customer:
+		# Same filter the desk form uses for Delivery Challan
+		out["delivery_notes"] = frappe.get_list(
+			"Delivery Note", filters={"customer": customer, "company": company, "status": "To Bill", "docstatus": 1},
+			fields=["name", "posting_date", "grand_total"], order_by="posting_date desc")
+	return out
+
+
+# ── Shared preview / save for Hub forms ──────────────────────────────────────
+
+def _run_preview(doc):
+	"""Run the document's own validation (and doc-event hooks) without saving; always roll back."""
+	warnings = []
+	try:
+		doc._action = "save"
+		doc.run_method("validate")
+	except Exception as e:
+		warnings.append(frappe.utils.strip_html_tags(str(e)) or e.__class__.__name__)
+	finally:
+		frappe.db.rollback()
+	msgs = []
+	for m in getattr(frappe.local, "message_log", None) or []:
+		try:
+			msgs.append(frappe.utils.strip_html_tags((frappe.parse_json(m) if isinstance(m, str) else m).get("message", "")))
+		except Exception:
+			pass
+	frappe.local.message_log = []
+	return list(dict.fromkeys(w for w in warnings + msgs if w))  # same message can come from both
+
+
+def _run_save(doc, submit):
+	if doc.is_new():
+		doc.insert()
+	else:
+		doc.save()
+	if frappe.utils.cint(submit):
+		doc.submit()
+	return dict(name=doc.name, docstatus=doc.docstatus)
+
+
+def _load_draft(doctype, name, company):
+	doc = frappe.get_doc(doctype, name)
+	doc.check_permission("write")
+	if doc.docstatus != 0:
+		frappe.throw(_("{0} {1} is not a draft").format(_(doctype), name))
+	if company and doc.company != company:
+		frappe.throw(_("{0} {1} belongs to {2}").format(_(doctype), name, doc.company))
+	return doc
+
+
+# ── Payment Entry (Hub form) ─────────────────────────────────────────────────
+# User inputs only; ERPNext's Payment Entry code fills party account, balances, currencies, exchange
+# rates, reference details, totals and remarks. The bank / cash side comes from the Mode of Payment
+# through ERPNext's get_bank_cash_account, exactly as the desk form does.
+
+PE_INPUTS = ("payment_type", "party_type", "party", "posting_date", "mode_of_payment", "paid_amount",
+             "reference_no", "reference_date", "remarks")
+
+
+def _pe_from_inputs(data):
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
+
+	data = frappe.parse_json(data) or {}
+	company = data.get("company")
+	_check_company(company)
+	if data.get("name"):
+		doc = _load_draft("Payment Entry", data["name"], company)
+	else:
+		frappe.has_permission("Payment Entry", "create", throw=True)
+		doc = frappe.new_doc("Payment Entry")
+		doc.company = company
+
+	party_changed = (data.get("party") or None) != (doc.party or None) or data.get("payment_type") != doc.payment_type
+	for f in PE_INPUTS:
+		if f in data:
+			doc.set(f, data[f] if data[f] != "" else None)
+	if party_changed:
+		# New party / direction: let ERPNext fetch the party account, name and balance again
+		for f in ("party_name", "party_balance", "paid_from", "paid_to", "paid_from_account_currency",
+		          "paid_to_account_currency", "contact_person", "contact_email", "party_bank_account", "bank_account"):
+			doc.set(f, None)
+	doc.party_type = doc.party_type or ("Customer" if doc.payment_type == "Receive" else "Supplier")
+
+	# Bank / cash side (desk: mode_of_payment → get_bank_cash_account); the user may also pick the account
+	bank_field = "paid_to" if doc.payment_type == "Receive" else "paid_from"
+	account = data.get("bank_account_head")
+	if not account and doc.mode_of_payment:
+		try:
+			account = get_bank_cash_account(doc.mode_of_payment, company).get("account")
+		except Exception:
+			account = None
+	if account:
+		doc.set(bank_field, account)
+		doc.set(bank_field + "_account_currency", None)
+
+	# Same currency on both sides: received = paid (desk does this on paid_amount change)
+	doc.received_amount = doc.paid_amount
+
+	doc.set("references", [])
+	for r in data.get("references") or []:
+		if flt(r.get("allocated_amount")) and r.get("reference_doctype") and r.get("reference_name"):
+			doc.append("references", dict(reference_doctype=r["reference_doctype"], reference_name=r["reference_name"],
+			                              allocated_amount=flt(r["allocated_amount"])))
+	return doc
+
+
+def _pe_out(doc):
+	d = doc.as_dict(convert_dates_to_str=True)
+	keep = ("name", "company", "payment_type", "party_type", "party", "party_name", "posting_date", "mode_of_payment",
+	        "paid_from", "paid_to", "paid_amount", "received_amount", "party_balance", "paid_from_account_balance",
+	        "paid_to_account_balance", "total_allocated_amount", "unallocated_amount", "difference_amount",
+	        "reference_no", "reference_date", "remarks", "title", "base_in_words", "docstatus")
+	out = {k: d.get(k) for k in keep}
+	out["references"] = [{k: r.get(k) for k in ("reference_doctype", "reference_name", "due_date", "total_amount",
+	                                             "outstanding_amount", "allocated_amount", "bill_no")}
+	                     for r in d.get("references", [])]
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def pe_compute(doc):
+	pe = _pe_from_inputs(doc)
+	warnings = _run_preview(pe)
+	return dict(doc=_pe_out(pe), warnings=warnings)
+
+
+@frappe.whitelist(methods=["POST"])
+def pe_save(doc, submit=0):
+	return _run_save(_pe_from_inputs(doc), submit)
+
+
+@frappe.whitelist()
+def pe_outstanding(company, party_type, party, payment_type, posting_date=None):
+	"""Outstanding invoices of the party, from ERPNext's get_outstanding_reference_documents."""
+	_check_company(company)
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_outstanding_reference_documents
+	from erpnext.accounts.party import get_party_account
+
+	party_account = get_party_account(party_type, party, company)
+	rows = get_outstanding_reference_documents(dict(
+		posting_date=posting_date or nowdate(), company=company, party_type=party_type, payment_type=payment_type,
+		party=party, party_account=party_account, get_outstanding_invoices=True, get_orders_to_be_billed=False,
+	)) or []
+	return [dict(reference_doctype=r.get("voucher_type"), reference_name=r.get("voucher_no"),
+	             posting_date=str(r.get("posting_date") or ""), due_date=str(r.get("due_date") or ""),
+	             invoice_amount=flt(r.get("invoice_amount")), outstanding_amount=flt(r.get("outstanding_amount")),
+	             bill_no=r.get("bill_no")) for r in rows]
+
+
+@frappe.whitelist()
+def pe_load(name=None, from_dt=None, from_name=None):
+	"""Inputs for the form: an existing draft, or a new payment against an invoice (ERPNext's get_payment_entry)."""
+	if name:
+		doc = frappe.get_doc("Payment Entry", name)
+		doc.check_permission("write")
+		if doc.docstatus != 0:
+			frappe.throw(_("Payment Entry {0} is not a draft").format(name))
+	else:
+		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+		c = _cfg(from_dt)
+		frappe.get_doc(c["doctype"], from_name).check_permission("read")
+		doc = get_payment_entry(c["doctype"], from_name)
+	inputs = {f: doc.get(f) for f in PE_INPUTS}
+	for f in ("posting_date", "reference_date"):
+		inputs[f] = str(inputs[f]) if inputs[f] else ""
+	inputs.update(name=doc.name if name else None, company=doc.company,
+	              bank_account_head=doc.paid_to if doc.payment_type == "Receive" else doc.paid_from,
+	              references=[dict(reference_doctype=r.reference_doctype, reference_name=r.reference_name,
+	                               allocated_amount=flt(r.allocated_amount)) for r in doc.references])
+	return dict(inputs=inputs, doc=_pe_out(doc))
+
+
+@frappe.whitelist()
+def pe_form_data(company):
+	_check_company(company)
+	return dict(
+		modes=frappe.get_list("Mode of Payment", filters={"enabled": 1}, pluck="name", order_by="name asc"),
+		bank_accounts=frappe.get_list("Account", filters={"company": company, "is_group": 0, "account_type": ["in", ["Bank", "Cash"]]},
+		                              pluck="name", order_by="name asc"),
+		customers=frappe.get_list("Customer", filters={"disabled": 0}, fields=["name", "customer_name as label"],
+		                          order_by="customer_name asc", limit_page_length=0),
+		suppliers=frappe.get_list("Supplier", filters={"disabled": 0}, fields=["name", "supplier_name as label"],
+		                          order_by="supplier_name asc", limit_page_length=0),
+	)
+
+
+# ── Journal Entry (Hub form) ─────────────────────────────────────────────────
+# Each account row goes through ERPNext's get_account_details_and_party_type (party type, account type,
+# currency, exchange rate — what the desk form does when an account is picked); the entry is then
+# validated by Journal Entry's own code (company-currency amounts, totals, difference, remarks …).
+
+JE_INPUTS = ("voucher_type", "posting_date", "cheque_no", "cheque_date", "user_remark")
+JE_ROW_INPUTS = ("account", "party", "debit_in_account_currency", "credit_in_account_currency", "cost_center",
+                 "reference_type", "reference_name")
+
+
+def _je_from_inputs(data):
+	from erpnext.accounts.doctype.journal_entry.journal_entry import get_account_details_and_party_type
+
+	data = frappe.parse_json(data) or {}
+	company = data.get("company")
+	_check_company(company)
+	if data.get("name"):
+		doc = _load_draft("Journal Entry", data["name"], company)
+	else:
+		frappe.has_permission("Journal Entry", "create", throw=True)
+		doc = frappe.new_doc("Journal Entry")
+		doc.company = company
+	for f in JE_INPUTS:
+		if f in data:
+			doc.set(f, data[f] if data[f] != "" else None)
+	doc.voucher_type = doc.voucher_type or "Journal Entry"
+	doc.posting_date = doc.posting_date or nowdate()
+
+	default_cc = frappe.get_cached_value("Company", company, "cost_center")
+	existing = {r.name: r for r in doc.get("accounts")} if not doc.is_new() else {}
+	rows = []
+	for r in data.get("accounts") or []:
+		if not r.get("account"):
+			continue
+		row = existing.get(r.get("name"))
+		if not row:
+			row = frappe.get_doc(dict(doctype="Journal Entry Account", parenttype="Journal Entry", parentfield="accounts"))
+		for f in JE_ROW_INPUTS:
+			if f in r:
+				row.set(f, r[f] if r[f] != "" else None)
+		row.debit_in_account_currency = flt(row.debit_in_account_currency)
+		row.credit_in_account_currency = flt(row.credit_in_account_currency)
+		details = get_account_details_and_party_type(row.account, doc.posting_date, company,
+		                                             debit=row.debit_in_account_currency,
+		                                             credit=row.credit_in_account_currency) or {}
+		for k, v in details.items():
+			if k == "party" and row.get("party") and details.get("party_type"):
+				continue
+			row.set(k, v)
+		if not row.party_type:
+			row.party = None
+		if not row.reference_type:
+			row.reference_name = None
+		row.cost_center = row.cost_center or default_cc
+		rows.append(row)
+	doc.set("accounts", [])
+	for row in rows:
+		doc.append("accounts", row)
+	return doc
+
+
+def _je_out(doc):
+	d = doc.as_dict(convert_dates_to_str=True)
+	keep = ("name", "company", "voucher_type", "posting_date", "cheque_no", "cheque_date", "user_remark", "title",
+	        "total_debit", "total_credit", "difference", "total_amount_in_words", "remark", "docstatus")
+	out = {k: d.get(k) for k in keep}
+	out["accounts"] = [{k: r.get(k) for k in ("account", "account_type", "account_currency", "party_type", "party", "debit", "credit",
+	                                           "debit_in_account_currency", "credit_in_account_currency",
+	                                           "cost_center", "reference_type", "reference_name")}
+	                   for r in d.get("accounts", [])]
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def je_compute(doc):
+	je = _je_from_inputs(doc)
+	warnings = _run_preview(je)
+	return dict(doc=_je_out(je), warnings=warnings)
+
+
+@frappe.whitelist(methods=["POST"])
+def je_save(doc, submit=0):
+	return _run_save(_je_from_inputs(doc), submit)
+
+
+@frappe.whitelist()
+def je_load(name):
+	doc = frappe.get_doc("Journal Entry", name)
+	doc.check_permission("write")
+	if doc.docstatus != 0:
+		frappe.throw(_("Journal Entry {0} is not a draft").format(name))
+	inputs = {f: doc.get(f) for f in JE_INPUTS}
+	for f in ("posting_date", "cheque_date"):
+		inputs[f] = str(inputs[f]) if inputs[f] else ""
+	inputs.update(name=doc.name, company=doc.company,
+	              accounts=[dict(name=r.name, account=r.account, party=r.party, cost_center=r.cost_center,
+	                             reference_type=r.reference_type or "", reference_name=r.reference_name or "",
+	                             debit_in_account_currency=flt(r.debit_in_account_currency),
+	                             credit_in_account_currency=flt(r.credit_in_account_currency)) for r in doc.accounts])
+	return dict(inputs=inputs, doc=_je_out(doc))
+
+
+@frappe.whitelist()
+def je_form_data(company):
+	_check_company(company)
+	return dict(
+		voucher_types=[v for v in (frappe.get_meta("Journal Entry").get_options("voucher_type") or "").split("\n") if v],
+		reference_types=[v for v in (frappe.get_meta("Journal Entry Account").get_options("reference_type") or "").split("\n") if v],
+		accounts=frappe.get_list("Account", filters={"company": company, "is_group": 0, "disabled": 0},
+		                         fields=["name", "account_type"], order_by="name asc", limit_page_length=0),
+		cost_centers=frappe.get_list("Cost Center", filters={"company": company, "is_group": 0}, pluck="name"),
+		customers=frappe.get_list("Customer", filters={"disabled": 0}, fields=["name", "customer_name as label"],
+		                          order_by="customer_name asc", limit_page_length=0),
+		suppliers=frappe.get_list("Supplier", filters={"disabled": 0}, fields=["name", "supplier_name as label"],
+		                          order_by="supplier_name asc", limit_page_length=0),
+	)
+
+
+@frappe.whitelist()
+def je_references(company, reference_type, account=None, party_type=None, party=None, cost_center=None):
+	"""Documents a Journal Entry row can refer to — the same filters the desk form applies to Reference Name."""
+	_check_company(company)
+	if reference_type == "Journal Entry":
+		from erpnext.accounts.doctype.journal_entry.journal_entry import get_against_jv
+
+		rows = get_against_jv("Journal Entry", "", "name", 0, 200, {"account": account, "party": party or ""}) or []
+		return [dict(value=r[0], label=frappe.utils.formatdate(r[1]), sub=(r[2] or "")[:80]) for r in rows]
+
+	meta = frappe.get_meta(reference_type)
+	filters = [[reference_type, "docstatus", "=", 1]]
+	if meta.has_field("company"):
+		filters.append([reference_type, "company", "=", company])
+	if reference_type in ("Sales Invoice", "Purchase Invoice"):
+		filters.append([reference_type, "outstanding_amount", "!=", 0])
+		if cost_center:
+			filters.append([reference_type, "cost_center", "in", ["", cost_center]])
+		if account:
+			filters.append([reference_type, "debit_to" if reference_type == "Sales Invoice" else "credit_to", "=", account])
+	if reference_type in ("Sales Order", "Purchase Order"):
+		filters.append([reference_type, "per_billed", "<", 100])
+	if party_type and party:
+		party_field = "customer" if reference_type.startswith("Sales") else ("supplier" if reference_type.startswith("Purchase") else "")
+		if party_field:
+			filters.append([reference_type, party_field, "=", party])
+
+	fields = ["name"] + [f for f in ("posting_date", "transaction_date", "outstanding_amount", "grand_total") if meta.has_field(f)]
+	rows = frappe.get_list(reference_type, filters=filters, fields=fields, order_by="creation desc", limit_page_length=200)
+	out = []
+	for r in rows:
+		date = r.get("posting_date") or r.get("transaction_date")
+		amt = r.get("outstanding_amount") if r.get("outstanding_amount") is not None else r.get("grand_total")
+		out.append(dict(value=r.name, label=frappe.utils.formatdate(date) if date else "",
+		                sub=("Outstanding " if r.get("outstanding_amount") is not None else "Total ") + frappe.utils.fmt_money(amt or 0, currency="INR") if amt is not None else ""))
+	return out
+
+
+# ── Purchase Invoice (Hub form) ──────────────────────────────────────────────
+# Same approach as the Sales Invoice form: only user inputs; supplier details, GST template and taxes
+# (India Compliance), item details (rate, UOM, expense account), due date and totals come from
+# ERPNext's own Purchase Invoice code.
+
+PI_HEADER_INPUTS = (
+	"company", "supplier", "posting_date", "set_posting_time", "due_date", "bill_no", "bill_date",
+	"tax_category", "taxes_and_charges", "is_reverse_charge", "apply_tds", "apply_discount_on",
+	"additional_discount_percentage", "discount_amount", "master_rate", "remarks",
+)
+PI_ITEM_INPUTS = ("item_code", "qty", "rate", "description", "uom")
+PI_PARTY_FIELDS = (
+	"supplier_name", "supplier_address", "address_display", "contact_person", "contact_display", "contact_mobile",
+	"contact_email", "shipping_address", "tax_id", "tax_category", "taxes_and_charges", "place_of_supply",
+	"supplier_gstin", "gst_category", "due_date", "payment_terms_template", "credit_to", "buying_price_list",
+	"tax_withholding_category",
+)
+PI_ITEM_FETCHED = (
+	"item_name", "description", "uom", "stock_uom", "conversion_factor", "price_list_rate", "rate", "expense_account",
+	"item_tax_template", "gst_hsn_code", "size", "mm", "image", "item_group", "brand",
+)
+
+
+def _pi_from_inputs(data):
+	data = frappe.parse_json(data) or {}
+	company = data.get("company")
+	_check_company(company)
+	is_new = not data.get("name")
+	if is_new:
+		frappe.has_permission("Purchase Invoice", "create", throw=True)
+		doc = frappe.new_doc("Purchase Invoice")
+		for f in PI_HEADER_INPUTS:
+			if data.get(f) not in (None, ""):
+				doc.set(f, data[f])
+	else:
+		doc = _load_draft("Purchase Invoice", data["name"], company)
+		if data.get("supplier") != doc.supplier:
+			for f in PI_PARTY_FIELDS:
+				if doc.meta.has_field(f):
+					doc.set(f, None)
+			doc.set("taxes", [])
+			doc.set("payment_schedule", [])
+		template_changed = (data.get("taxes_and_charges") or None) != (doc.taxes_and_charges or None)
+		for f in PI_HEADER_INPUTS:
+			if f == "company" or f not in data or (f == "taxes_and_charges" and not template_changed):
+				continue
+			doc.set(f, data[f] if data[f] != "" else None)
+		if template_changed:
+			doc.set("taxes", [])
+
+	item_meta = frappe.get_meta("Purchase Invoice Item")
+	existing = {r.name: r for r in doc.get("items")} if not is_new else {}
+	rows = []
+	for row in data.get("items") or []:
+		if not row.get("item_code"):
+			continue
+		child = existing.get(row.get("name"))
+		if child:
+			# Keep the existing row (and its links, e.g. Purchase Receipt / Order); update only what the user can change
+			if child.item_code != row["item_code"]:
+				for f in PI_ITEM_FETCHED:
+					if item_meta.has_field(f):
+						child.set(f, None)
+			for f in PI_ITEM_INPUTS:
+				if row.get(f) not in (None, ""):
+					child.set(f, row[f])
+		else:
+			child = frappe.get_doc(dict({f: row[f] for f in PI_ITEM_INPUTS if row.get(f) not in (None, "")},
+			                            doctype="Purchase Invoice Item", parenttype="Purchase Invoice", parentfield="items"))
+		# Same as the desk client script: Size / MM come from the Item master
+		size_mm = frappe.db.get_value("Item", child.item_code, ["size", "mm"], as_dict=True) or {}
+		for f in ("size", "mm"):
+			if item_meta.has_field(f) and size_mm.get(f) is not None:
+				child.set(f, size_mm[f])
+		rows.append(child)
+	doc.set("items", [])
+	for child in rows:
+		doc.append("items", child)
+
+	# Desk order: supplier / items fetch their details (incl. GST template and taxes) before validation
+	try:
+		doc.set_missing_values()
+	except Exception:
+		pass
+	if is_new and data.get("taxes_and_charges"):
+		doc.taxes_and_charges = data["taxes_and_charges"]
+		doc.set("taxes", [])
+	if doc.taxes_and_charges and not doc.get("taxes"):
+		doc.append_taxes_from_master()
+	return doc
+
+
+def _pi_out(doc):
+	d = doc.as_dict(convert_dates_to_str=True)
+	keep = ("name", "company", "supplier", "supplier_name", "posting_date", "posting_time", "set_posting_time", "due_date",
+	        "bill_no", "bill_date", "tax_category", "taxes_and_charges", "place_of_supply", "supplier_gstin",
+	        "is_reverse_charge", "apply_tds", "currency", "credit_to", "apply_discount_on", "additional_discount_percentage",
+	        "discount_amount", "master_rate", "total_qty", "total", "net_total", "taxes_and_charges_added",
+	        "taxes_and_charges_deducted", "total_taxes_and_charges", "grand_total", "rounding_adjustment",
+	        "rounded_total", "in_words", "docstatus")
+	out = {k: d.get(k) for k in keep}
+	out["items"] = [{k: r.get(k) for k in ("item_code", "item_name", "description", "qty", "uom", "rate", "amount",
+	                                        "size", "mm", "expense_account", "gst_hsn_code")} for r in d.get("items", [])]
+	out["taxes"] = [{k: r.get(k) for k in ("charge_type", "add_deduct_tax", "account_head", "description", "rate",
+	                                        "tax_amount", "total")} for r in d.get("taxes", [])]
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def pi_compute(doc):
+	pi = _pi_from_inputs(doc)
+	if pi.is_new():
+		pi.name = "PREVIEW"
+	warnings = _run_preview(pi)
+	return dict(doc=_pi_out(pi), warnings=warnings)
+
+
+@frappe.whitelist(methods=["POST"])
+def pi_save(doc, submit=0):
+	return _run_save(_pi_from_inputs(doc), submit)
+
+
+@frappe.whitelist()
+def pi_load(name):
+	doc = _load_draft("Purchase Invoice", name, None)
+	inputs = {f: doc.get(f) for f in PI_HEADER_INPUTS}
+	for f in ("posting_date", "due_date", "bill_date"):
+		inputs[f] = str(inputs[f]) if inputs[f] else ""
+	inputs["name"] = doc.name
+	inputs["items"] = [dict(name=r.name, item_code=r.item_code, qty=r.qty, rate=r.rate, description=r.description,
+	                        uom=r.uom) for r in doc.items]
+	return dict(inputs=inputs, doc=_pi_out(doc))
+
+
+@frappe.whitelist()
+def pi_form_data(company):
+	_check_company(company)
+	return dict(
+		suppliers=frappe.get_list("Supplier", filters={"disabled": 0}, fields=["name", "supplier_name as label"],
+		                          order_by="supplier_name asc", limit_page_length=0),
+		items=frappe.get_list("Item", filters={"disabled": 0, "is_purchase_item": 1},
+		                      fields=["name", "item_name", "stock_uom"], order_by="item_name asc", limit_page_length=0),
+		templates=frappe.get_list("Purchase Taxes and Charges Template", filters={"company": company, "disabled": 0},
+		                          pluck="name", order_by="name asc"),
+		tax_categories=frappe.get_list("Tax Category", filters={"disabled": 0}, pluck="name", order_by="name asc"),
+	)
+
+
+# ── Delivery Note (Hub form) ─────────────────────────────────────────────────
+# Items come from individual stock pieces (ERPNext's get_individual_stock_entries, as the desk's
+# stock picker does): each piece becomes a row with its item_id, qty, rate, UOM and "Stores - <abbr>".
+# Customer details, GST template and taxes, less items, discount and totals come from ERPNext's own
+# Delivery Note code.
+
+DN_HEADER_INPUTS = (
+	"company", "customer", "posting_date", "set_posting_time", "tax_category", "taxes_and_charges",
+	"apply_discount_on", "additional_discount_percentage", "discount_amount", "freight",
+	"deliver_to", "del_vehical_no", "deliver_by",
+)
+DN_ITEM_INPUTS = ("item_code", "item_id", "qty", "rate", "uom", "warehouse", "description")
+DN_PARTY_FIELDS = (
+	"customer_name", "customer_address", "address_display", "contact_person", "contact_display", "contact_mobile",
+	"contact_email", "shipping_address_name", "shipping_address", "territory", "customer_group", "tax_id",
+	"tax_category", "taxes_and_charges", "place_of_supply", "billing_address_gstin", "gst_category",
+	"selling_price_list",
+)
+
+
+def _dn_from_inputs(data):
+	data = frappe.parse_json(data) or {}
+	company = data.get("company")
+	_check_company(company)
+	is_new = not data.get("name")
+	if is_new:
+		frappe.has_permission("Delivery Note", "create", throw=True)
+		doc = frappe.new_doc("Delivery Note")
+		for f in DN_HEADER_INPUTS:
+			if data.get(f) not in (None, ""):
+				doc.set(f, data[f])
+	else:
+		doc = _load_draft("Delivery Note", data["name"], company)
+		if data.get("customer") != doc.customer:
+			for f in DN_PARTY_FIELDS:
+				if doc.meta.has_field(f):
+					doc.set(f, None)
+			doc.set("taxes", [])
+		template_changed = (data.get("taxes_and_charges") or None) != (doc.taxes_and_charges or None)
+		for f in DN_HEADER_INPUTS:
+			if f == "company" or f not in data or (f == "taxes_and_charges" and not template_changed):
+				continue
+			doc.set(f, data[f] if data[f] != "" else None)
+		if template_changed:
+			doc.set("taxes", [])
+
+	item_meta = frappe.get_meta("Delivery Note Item")
+	existing = {r.name: r for r in doc.get("items")} if not is_new else {}
+	rows = []
+	for row in data.get("items") or []:
+		if not row.get("item_code"):
+			continue
+		child = existing.get(row.get("name"))
+		if child:
+			for f in DN_ITEM_INPUTS:
+				if row.get(f) not in (None, ""):
+					child.set(f, row[f])
+		else:
+			child = frappe.get_doc(dict({f: row[f] for f in DN_ITEM_INPUTS if row.get(f) not in (None, "")},
+			                            doctype="Delivery Note Item", parenttype="Delivery Note", parentfield="items"))
+		size_mm = frappe.db.get_value("Item", child.item_code, ["size", "mm"], as_dict=True) or {}
+		for f in ("size", "mm"):
+			if item_meta.has_field(f) and size_mm.get(f) is not None:
+				child.set(f, size_mm[f])
+		rows.append(child)
+	doc.set("items", [])
+	for child in rows:
+		doc.append("items", child)
+
+	doc.set("less_items", [])
+	for row in data.get("less_items") or []:
+		if row.get("less_item_description") or row.get("less_weight") or row.get("less_rate"):
+			doc.append("less_items", {f: row.get(f) for f in SI_LESS_INPUTS})
+
+	try:
+		doc.set_missing_values()
+	except Exception:
+		pass
+	if is_new and data.get("taxes_and_charges"):
+		doc.taxes_and_charges = data["taxes_and_charges"]
+		doc.set("taxes", [])
+	if doc.taxes_and_charges and not doc.get("taxes"):
+		doc.append_taxes_from_master()
+	return doc
+
+
+def _dn_out(doc):
+	d = doc.as_dict(convert_dates_to_str=True)
+	keep = ("name", "company", "customer", "customer_name", "posting_date", "posting_time", "set_posting_time",
+	        "tax_category", "taxes_and_charges", "place_of_supply", "billing_address_gstin", "apply_discount_on",
+	        "additional_discount_percentage", "discount_amount", "freight", "deliver_to", "del_vehical_no", "deliver_by",
+	        "total_qty", "total", "net_total", "total_taxes_and_charges", "grand_total", "rounding_adjustment",
+	        "rounded_total", "in_words", "total_less_amount", "docstatus")
+	out = {k: d.get(k) for k in keep}
+	out["items"] = [{k: r.get(k) for k in ("item_code", "item_name", "item_id", "qty", "uom", "rate", "amount",
+	                                        "warehouse", "size", "mm")} for r in d.get("items", [])]
+	out["taxes"] = [{k: r.get(k) for k in ("charge_type", "account_head", "description", "rate", "tax_amount", "total")}
+	                for r in d.get("taxes", [])]
+	out["less_items"] = [{k: r.get(k) for k in ("less_item_description", "less_weight", "less_rate", "less_amount")}
+	                     for r in d.get("less_items", [])]
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def dn_compute(doc):
+	dn = _dn_from_inputs(doc)
+	if dn.is_new():
+		dn.name = "PREVIEW"
+	warnings = _run_preview(dn)
+	return dict(doc=_dn_out(dn), warnings=warnings)
+
+
+@frappe.whitelist(methods=["POST"])
+def dn_save(doc, submit=0):
+	return _run_save(_dn_from_inputs(doc), submit)
+
+
+@frappe.whitelist()
+def dn_load(name):
+	doc = _load_draft("Delivery Note", name, None)
+	inputs = {f: doc.get(f) for f in DN_HEADER_INPUTS}
+	inputs["posting_date"] = str(doc.posting_date) if doc.posting_date else ""
+	inputs["name"] = doc.name
+	inputs["items"] = [dict(name=r.name, item_code=r.item_code, item_id=r.get("item_id"), qty=r.qty, rate=r.rate,
+	                        uom=r.uom, warehouse=r.warehouse) for r in doc.items]
+	inputs["less_items"] = [dict(less_item_description=r.less_item_description, less_weight=r.less_weight,
+	                             less_rate=r.less_rate) for r in doc.get("less_items") or []]
+	return dict(inputs=inputs, doc=_dn_out(doc))
+
+
+@frappe.whitelist()
+def dn_form_data(company, customer=None):
+	_check_company(company)
+	from erpnext.selling.doctype.sales_order.sales_order import get_individual_stock_entries
+	from erpnext.stock.doctype.delivery_note.delivery_note import get_next_challan_number
+
+	abbr, income_account = frappe.get_cached_value("Company", company, ["abbr", "default_income_account"])
+	return dict(
+		next_no=get_next_challan_number(company, 0, "D"),
+		abbr=abbr, income_account=income_account,
+		customers=frappe.get_list("Customer", filters={"disabled": 0}, fields=["name", "customer_name"],
+		                          order_by="customer_name asc", limit_page_length=0),
+		templates=frappe.get_list("Sales Taxes and Charges Template", filters={"company": company, "disabled": 0},
+		                          pluck="name", order_by="name asc"),
+		tax_categories=frappe.get_list("Tax Category", filters={"disabled": 0}, pluck="name", order_by="name asc"),
+		# Stock pieces available to deliver — the same list the desk's stock picker shows
+		stock=[dict(item_id=s.get("item_id"), item_code=s.get("item_code"), item_name=s.get("item_name"),
+		            qty=flt(s.get("actual_qty")), uom=s.get("stock_uom"), size=s.get("size"), mm=s.get("mm"),
+		            price=flt(s.get("item_price")), supplier=s.get("supplier_name"), warehouse=s.get("warehouse"),
+		            posting_date=str(s.get("posting_date") or ""), batch_no=s.get("batch_no"))
+		       for s in (get_individual_stock_entries(customer or "", company) or [])],
 	)

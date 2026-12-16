@@ -1,0 +1,260 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_content %}
+<div id="pe" v-cloak>
+	<a class="hub-back" :href="backUrl">← [[ backLabel ]]</a>
+	<div v-if="loadErr" class="hub-card hub-empty"><div class="big">🔒</div>[[ loadErr ]]</div>
+	<template v-else>
+	<div class="si-bar">
+		<div class="ttl">
+			<b>[[ editName ? 'Edit ' + editName : 'New Payment Entry' ]]</b>
+			<span class="si-chip" :class="{ busy: busy }">[[ busy ? 'Calculating…' : (editName ? 'Draft · not saved' : 'Not Saved') ]]</span>
+		</div>
+		<div class="acts">
+			<button class="hub-btn" @click="save(0)" :disabled="saving || !canSave">💾 [[ editName ? 'Save' : 'Save Draft' ]]</button>
+			<button class="hub-btn primary" @click="save(1)" :disabled="saving || !canSave">✅ Save &amp; Submit</button>
+		</div>
+	</div>
+
+	<div v-if="error" class="si-msg err">⚠️ [[ error ]]</div>
+	<div v-if="notes.length" class="si-msg warn">ERPNext says:<ul><li v-for="(n, i) in notes" :key="i">[[ n ]]</li></ul></div>
+
+	<!-- Type of payment -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Type of Payment</span><span class="small muted">[[ company ]]</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>Payment Type <span class="req">*</span></label>
+				<div class="hub-presets" style="width:100%">
+					<button v-for="t in ['Receive', 'Pay']" :key="t" :class="{ on: inp.payment_type === t }" style="flex:1" @click="setType(t)">
+						[[ t === 'Receive' ? '⬇ Receive' : '⬆ Pay' ]]</button>
+				</div></div>
+			<div class="si-f"><label>Posting Date <span class="req">*</span></label><input type="date" v-model="inp.posting_date" @change="recalc"></div>
+			<div class="si-f"><label>Mode of Payment</label>
+				<select v-model="inp.mode_of_payment" @change="inp.bank_account_head = ''; recalc()">
+					<option value=""></option><option v-for="m in meta.modes" :key="m" :value="m">[[ m ]]</option>
+				</select></div>
+		</div>
+	</div>
+
+	<!-- Payment from / to -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Payment From / To</span><span class="small muted" v-if="doc.party_balance != null && inp.party">Party balance [[ Hub.money(doc.party_balance) ]]</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>Party Type <span class="req">*</span></label>
+				<select v-model="inp.party_type" @change="inp.party = ''; partyText = ''; outstanding = []; recalc()">
+					<option>Customer</option><option>Supplier</option>
+				</select></div>
+			<div class="si-f"><label>Party <span class="req">*</span></label>
+				<hub-combo :value="inp.party" :options="partyOpts" :placeholder="'Search ' + inp.party_type.toLowerCase() + '…'" @change="partyText = $event; pickParty()"></hub-combo>
+				<div class="hint" v-if="doc.party_name && doc.party_name !== inp.party">[[ doc.party_name ]]</div></div>
+			<div class="si-f"><label>[[ inp.payment_type === 'Receive' ? 'Account Paid From' : 'Account Paid To' ]]</label>
+				<input :value="(inp.payment_type === 'Receive' ? doc.paid_from : doc.paid_to) || ''" readonly><div class="hint">Party account, set by ERPNext</div></div>
+			<div class="si-f"><label>[[ inp.payment_type === 'Receive' ? 'Account Paid To' : 'Account Paid From' ]] <span class="req">*</span></label>
+				<select :value="inp.bank_account_head || (inp.payment_type === 'Receive' ? doc.paid_to : doc.paid_from) || ''" @change="inp.bank_account_head = $event.target.value; recalc()">
+					<option value=""></option><option v-for="a in meta.bank_accounts" :key="a" :value="a">[[ a ]]</option>
+				</select><div class="hint">Bank / cash — from the Mode of Payment unless you pick one</div></div>
+		</div>
+	</div>
+
+	<!-- Amount & reference -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Amount</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>[[ inp.payment_type === 'Receive' ? 'Amount Received' : 'Amount Paid' ]] (INR) <span class="req">*</span></label>
+				<input type="text" inputmode="decimal" :value="inp.paid_amount || ''" @input="inp.paid_amount = num($event.target.value); recalcSoon()"></div>
+			<div class="si-f"><label>Reference No</label><input v-model="inp.reference_no" @change="recalc" placeholder="Cheque / UTR / transaction no"><div class="hint">Required for bank payments</div></div>
+			<div class="si-f"><label>Reference Date</label><input type="date" v-model="inp.reference_date" @change="recalc"></div>
+		</div>
+	</div>
+
+	<!-- References -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Allocate to Invoices</span>
+			<span style="display:flex;gap:8px;flex-wrap:wrap">
+				<button class="hub-btn" @click="loadOutstanding" :disabled="!inp.party">🔄 Get Outstanding Invoices</button>
+				<button class="hub-btn" @click="autoAllocate" :disabled="!rows.length || !inp.paid_amount">⚡ Allocate Amount</button>
+			</span></div>
+		<div class="hub-card-b">
+			<div v-if="!rows.length" class="muted" style="text-align:center;padding:16px">[[ inp.party ? 'No outstanding invoices loaded. Use “Get Outstanding Invoices”, or save as an advance.' : 'Choose a party first.' ]]</div>
+			<div class="hub-table-wrap" v-else>
+				<table class="si-t" style="min-width:760px">
+					<thead><tr><th>Document</th><th>Date</th><th>Due</th><th class="num">Invoice Amount</th><th class="num">Outstanding</th><th class="num" style="width:170px">Allocated</th></tr></thead>
+					<tbody>
+						<tr v-for="r in rows" :key="r.reference_doctype + r.reference_name">
+							<td><b>[[ r.reference_name ]]</b><div class="sub">[[ r.reference_doctype ]]<span v-if="r.bill_no"> · Bill [[ r.bill_no ]]</span></div></td>
+							<td>[[ Hub.date(r.posting_date) ]]</td><td>[[ Hub.date(r.due_date) ]]</td>
+							<td class="num ro">[[ Hub.money(r.invoice_amount) ]]</td>
+							<td class="num ro">[[ Hub.money(r.outstanding_amount) ]]</td>
+							<td><input class="num" type="text" inputmode="decimal" :value="r.allocated_amount || ''" @input="r.allocated_amount = num($event.target.value); recalcSoon()"></td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+
+	<div class="hub-grid-2">
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">Remarks</span></div>
+			<div class="hub-card-b si-f">
+				<input v-model="inp.remarks" @change="recalc" placeholder="Leave empty for ERPNext's standard remark">
+				<div class="hint" v-if="doc.remarks && !inp.remarks">[[ doc.remarks ]]</div>
+			</div>
+		</div>
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">Totals</span></div>
+			<div class="hub-card-b">
+				<div class="si-tot">
+					<span class="k">[[ inp.payment_type === 'Receive' ? 'Amount Received' : 'Amount Paid' ]]</span><span class="v">[[ Hub.money(doc.paid_amount || 0) ]]</span>
+					<span class="k">Total Allocated</span><span class="v">[[ Hub.money(doc.total_allocated_amount || 0) ]]</span>
+					<span class="k">Unallocated</span><span class="v">[[ Hub.money(doc.unallocated_amount || 0) ]]</span>
+					<span class="k grand">Difference</span><span class="v grand" :style="doc.difference_amount ? 'color:#be123c' : ''">[[ Hub.money(doc.difference_amount || 0) ]]</span>
+				</div>
+				<div class="si-words" v-if="doc.base_in_words">[[ doc.base_in_words ]]</div>
+			</div>
+		</div>
+	</div>
+	</template>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+(function () {
+	var seq = 0;
+	var q = new URLSearchParams(location.search);
+	new Vue({
+		el: "#pe",
+		delimiters: ["[[", "]]"],
+		data: function () {
+			return {
+				Hub: Hub, company: Hub.company(), editName: q.get("name") || "", fromDt: q.get("from_dt") || "", fromName: q.get("from_name") || "",
+				loadErr: "", meta: { modes: [], bank_accounts: [], customers: [], suppliers: [] },
+				// Only what the user types; everything else comes back from ERPNext
+				inp: { payment_type: "Receive", party_type: "Customer", party: "", posting_date: Hub.today(), mode_of_payment: "",
+					bank_account_head: "", paid_amount: null, reference_no: "", reference_date: "", remarks: "" },
+				partyText: "", outstanding: [], doc: { references: [] }, notes: [], error: "", busy: false, saving: false,
+			};
+		},
+		computed: {
+			parties: function () { return this.inp.party_type === "Supplier" ? this.meta.suppliers : this.meta.customers; },
+			rows: function () { return this.outstanding; },
+			partyOpts: function () { return this.parties.map(function (p) { return { value: p.name, label: p.label }; }); },
+			canSave: function () { return !!this.inp.party && this.inp.paid_amount > 0; },
+			backUrl: function () {
+				if (this.editName) return Hub.url.doc("payment-entry", this.editName);
+				if (this.fromName) return Hub.url.doc(this.fromDt, this.fromName);
+				return "/hub/list?dt=payment-entry";
+			},
+			backLabel: function () { return this.editName || this.fromName || "Payment Entries"; },
+		},
+		methods: {
+			num: function (v) { return v === "" || v == null ? null : parseFloat(String(v).replace(",", ".")); },
+			setType: function (t) {
+				if (t === this.inp.payment_type) return;
+				// Receive ↔ Pay: the usual party type flips, and the party has to be chosen again
+				this.inp.payment_type = t; this.inp.party_type = t === "Receive" ? "Customer" : "Supplier";
+				this.inp.party = ""; this.partyText = ""; this.outstanding = []; this.inp.bank_account_head = "";
+				this.recalc();
+			},
+			pickParty: function () {
+				var v = (this.partyText || "").trim(), list = this.parties;
+				var hit = list.find(function (p) { return p.name === v; })
+					|| (function () { var m = list.filter(function (p) { return (p.label || "").toLowerCase() === v.toLowerCase(); }); return m.length === 1 ? m[0] : null; })();
+				var name = hit ? hit.name : "";
+				if (name === this.inp.party) return;
+				if (hit) this.partyText = hit.name;
+				this.inp.party = name; this.outstanding = [];
+				if (name) this.loadOutstanding(); else this.recalc();
+			},
+			// ERPNext's get_outstanding_reference_documents (desk: "Get Outstanding Invoices")
+			loadOutstanding: function () {
+				var vm = this;
+				if (!vm.inp.party) return;
+				Hub.call("pe_outstanding", { company: vm.company, party_type: vm.inp.party_type, party: vm.inp.party,
+					payment_type: vm.inp.payment_type, posting_date: vm.inp.posting_date }).then(function (list) {
+					var prev = {};
+					vm.outstanding.forEach(function (r) { prev[r.reference_doctype + r.reference_name] = r.allocated_amount; });
+					vm.outstanding = (list || []).map(function (r) { return Object.assign(r, { allocated_amount: prev[r.reference_doctype + r.reference_name] || null }); });
+					vm.recalc();
+				}, function () { vm.recalc(); });
+			},
+			// Same as the desk: allocate the amount to the oldest outstanding invoices first
+			autoAllocate: function () {
+				var left = this.inp.paid_amount || 0;
+				this.outstanding.slice().sort(function (a, b) { return (a.due_date || a.posting_date) < (b.due_date || b.posting_date) ? -1 : 1; })
+					.forEach(function (r) { var a = Math.min(left, r.outstanding_amount); r.allocated_amount = a > 0 ? Math.round(a * 100) / 100 : null; left -= Math.max(0, a); });
+				this.recalc();
+			},
+			payload: function () {
+				var i = this.inp;
+				return { name: this.editName || null, company: this.company, payment_type: i.payment_type, party_type: i.party_type, party: i.party,
+					posting_date: i.posting_date, mode_of_payment: i.mode_of_payment, bank_account_head: i.bank_account_head,
+					paid_amount: i.paid_amount, reference_no: i.reference_no, reference_date: i.reference_date, remarks: i.remarks,
+					references: this.outstanding.filter(function (r) { return r.allocated_amount > 0; }).map(function (r) {
+						return { reference_doctype: r.reference_doctype, reference_name: r.reference_name, allocated_amount: r.allocated_amount };
+					}),
+				};
+			},
+			recalcSoon: Hub.debounce(function () { this.recalc(); }, 450),
+			recalc: function () {
+				var vm = this, my = ++seq;
+				if (!vm.inp.party) { vm.doc = { references: [] }; vm.notes = []; return; }
+				vm.busy = true;
+				Hub.post("pe_compute", { doc: JSON.stringify(vm.payload()) }).then(function (r) {
+					if (my !== seq) return;
+					vm.doc = r.doc; vm.error = ""; vm.busy = false;
+					vm.notes = vm.canSave ? (r.warnings || []) : [];
+				}).catch(function (e) { if (my === seq) { vm.error = e.message; vm.busy = false; } });
+			},
+			save: function (submit) {
+				var vm = this;
+				if (!submit) return vm.doSave(0);
+				Hub.confirm({ title: "Save and submit this Payment Entry?", ok: "Save & Submit",
+					message: "A submitted payment posts to the accounts and updates the invoices' outstanding. It can only be cancelled, not edited." })
+					.then(function (yes) { if (yes) vm.doSave(1); });
+			},
+			doSave: function (submit) {
+				var vm = this;
+				vm.saving = true; vm.error = "";
+				Hub.post("pe_save", { doc: JSON.stringify(vm.payload()), submit: submit ? 1 : 0 }).then(function (r) {
+					location.href = Hub.url.doc("payment-entry", r.name);
+				}).catch(function (e) { vm.error = e.message; vm.saving = false; });
+			},
+			applyLoaded: function (r) {
+				var vm = this, x = r.inputs;
+				vm.company = x.company;
+				var sel = document.querySelector(".hub-company");
+				if (sel) sel.value = x.company;
+				Object.keys(vm.inp).forEach(function (k) { if (x[k] != null) vm.inp[k] = x[k]; });
+				vm.partyText = x.party || "";
+				vm.doc = r.doc;
+				// Show the referenced invoices with their allocation (fresh outstanding comes from ERPNext)
+				var alloc = {};
+				(x.references || []).forEach(function (ref) { alloc[ref.reference_doctype + ref.reference_name] = ref.allocated_amount; });
+				Hub.call("pe_outstanding", { company: vm.company, party_type: vm.inp.party_type, party: vm.inp.party,
+					payment_type: vm.inp.payment_type, posting_date: vm.inp.posting_date }).then(function (list) {
+					var rows = (list || []).map(function (o) { return Object.assign(o, { allocated_amount: alloc[o.reference_doctype + o.reference_name] || null }); });
+					// keep allocations to documents not in the outstanding list (e.g. already allocated in this draft)
+					(r.doc.references || []).forEach(function (ref) {
+						if (!rows.some(function (o) { return o.reference_doctype === ref.reference_doctype && o.reference_name === ref.reference_name; }))
+							rows.push({ reference_doctype: ref.reference_doctype, reference_name: ref.reference_name, posting_date: "", due_date: ref.due_date,
+								invoice_amount: ref.total_amount, outstanding_amount: ref.outstanding_amount, allocated_amount: ref.allocated_amount });
+					});
+					vm.outstanding = rows;
+					vm.recalc();
+				});
+			},
+		},
+		mounted: function () {
+			var vm = this;
+			var meta = function () { return Hub.call("pe_form_data", { company: vm.company }).then(function (m) { vm.meta = m; }); };
+			if (!vm.editName && !vm.fromName) return meta();
+			Hub.call("pe_load", vm.editName ? { name: vm.editName } : { from_dt: vm.fromDt, from_name: vm.fromName })
+				.then(function (r) { vm.applyLoaded(r); meta(); },
+				      function () { vm.loadErr = "This payment could not be opened. It may already be submitted, or you may not have permission."; });
+		},
+	});
+})();
+</script>
+{% endblock %}

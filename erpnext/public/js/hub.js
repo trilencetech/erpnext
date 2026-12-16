@@ -70,6 +70,7 @@
 		status: function (s, docstatus) {
 			if (docstatus === 2 || s === "Cancelled") return "st-grey";
 			if (docstatus === 0 || s === "Draft") return "st-grey";
+			if (s === "Submitted" || s === "Reconciled") return "st-green";
 			if (/Paid$|^Completed|^Closed/.test(s) && !/Partly|Unpaid/.test(s)) return "st-green";
 			if (/Overdue/.test(s)) return "st-red";
 			if (/Partly/.test(s)) return "st-blue";
@@ -94,7 +95,142 @@
 		},
 	};
 
+	// POST to a Hub API method; resolves with the result or rejects with ERPNext's own message
+	Hub.post = function (method, args) {
+		return fetch("/api/method/erpnext.hub_portal.api." + method, {
+			method: "POST", credentials: "same-origin",
+			headers: { "Content-Type": "application/json", "Accept": "application/json", "X-Frappe-CSRF-Token": frappe.csrf_token },
+			body: JSON.stringify(args || {}),
+		}).then(function (res) {
+			return res.json().then(function (j) {
+				if (res.ok) return j.message;
+				var msg = "";
+				try { msg = JSON.parse(j._server_messages || "[]").map(function (m) { return JSON.parse(m).message; }).join(" · "); } catch (e) {}
+				msg = msg || (j.exception || "").split(":").slice(1).join(":").trim() || ("Request failed (" + res.status + ")");
+				throw new Error(msg.replace(/<[^>]+>/g, ""));
+			});
+		});
+	};
+
+	// In-page confirmation (the browser's own confirm() can be silently blocked once a user ticks
+	// "prevent this page from creating additional dialogs", which made buttons look dead)
+	Hub.confirm = function (opts) {
+		opts = typeof opts === "string" ? { message: opts } : (opts || {});
+		return new Promise(function (resolve) {
+			var wrap = document.createElement("div");
+			wrap.className = "hub-modal";
+			wrap.innerHTML = '<div class="hub-modal-box" role="dialog" aria-modal="true">'
+				+ '<div class="hub-modal-t"></div><div class="hub-modal-m"></div>'
+				+ '<div class="hub-modal-a"><button type="button" class="hub-btn" data-v="0"></button>'
+				+ '<button type="button" class="hub-btn primary" data-v="1"></button></div></div>';
+			wrap.querySelector(".hub-modal-t").textContent = opts.title || "Please confirm";
+			wrap.querySelector(".hub-modal-m").textContent = opts.message || "";
+			wrap.querySelector('[data-v="0"]').textContent = opts.cancel || "Cancel";
+			wrap.querySelector('[data-v="1"]').textContent = opts.ok || "OK";
+			function done(v) {
+				document.removeEventListener("keydown", onKey);
+				wrap.remove();
+				resolve(v);
+			}
+			function onKey(e) { if (e.key === "Escape") done(false); }
+			wrap.addEventListener("click", function (e) {
+				if (e.target === wrap) return done(false);
+				var b = e.target.closest("[data-v]");
+				if (b) done(b.getAttribute("data-v") === "1");
+			});
+			document.addEventListener("keydown", onKey);
+			document.body.appendChild(wrap);
+			wrap.querySelector('[data-v="1"]').focus();
+		});
+	};
+
 	window.Hub = Hub;
+
+	// ── <hub-combo>: searchable picker used for customers, suppliers, items and accounts ──
+	// options: [{ value, label, sub }]. v-model gives the chosen value; "change" fires when one is picked.
+	// The list is position:fixed so tables with sideways scrolling never clip it.
+	if (window.Vue) {
+		Vue.component("hub-combo", {
+			props: { value: { default: "" }, options: { type: Array, default: function () { return []; } },
+				placeholder: { type: String, default: "" }, readonly: Boolean, limit: { type: Number, default: 80 } },
+			data: function () { return { open: false, typed: null, hi: 0, pos: {} }; },
+			computed: {
+				byValue: function () { var m = {}; this.options.forEach(function (o) { m[o.value] = o; }); return m; },
+				text: function () { return this.typed !== null ? this.typed : (this.value || ""); },
+				matches: function () {
+					var q = (this.typed || "").trim().toLowerCase(), out = [];
+					for (var i = 0; i < this.options.length && out.length < this.limit; i++) {
+						var o = this.options[i];
+						if (!q || String(o.value).toLowerCase().indexOf(q) > -1 || String(o.label || "").toLowerCase().indexOf(q) > -1
+							|| String(o.sub || "").toLowerCase().indexOf(q) > -1) out.push(o);
+					}
+					return out;
+				},
+				label: function () { var o = this.byValue[this.value]; return o && o.label && o.label !== o.value ? o.label : ""; },
+			},
+			methods: {
+				place: function () {
+					var r = this.$refs.inp.getBoundingClientRect(), below = window.innerHeight - r.bottom;
+					var up = below < 260 && r.top > below;
+					this.pos = { left: r.left + "px", width: Math.max(r.width, 260) + "px",
+						top: up ? "auto" : (r.bottom + 4) + "px", bottom: up ? (window.innerHeight - r.top + 4) + "px" : "auto" };
+				},
+				show: function () {
+					if (this.readonly) return;
+					this.place(); this.open = true; this.hi = 0;
+					window.addEventListener("scroll", this.onScroll, true);
+					window.addEventListener("resize", this.place);
+				},
+				hide: function () {
+					this.open = false; this.typed = null;
+					window.removeEventListener("scroll", this.onScroll, true);
+					window.removeEventListener("resize", this.place);
+				},
+				onScroll: function (e) { if (!this.$refs.list || !this.$refs.list.contains(e.target)) this.place(); },
+				onInput: function (e) { this.typed = e.target.value; this.hi = 0; if (!this.open) this.show(); },
+				onFocus: function (e) { this.show(); e.target.select(); },
+				pick: function (o) {
+					var v = o ? o.value : "";
+					this.hide();
+					if (v !== this.value) { this.$emit("input", v); this.$emit("change", v); }
+				},
+				onBlur: function () {
+					var vm = this;
+					setTimeout(function () {
+						if (!vm.open) return;
+						var t = (vm.typed || "").trim();
+						if (vm.typed === null) return vm.hide();
+						if (!t) return vm.pick(null);                         // cleared
+						var exact = vm.options.filter(function (o) { return String(o.value).toLowerCase() === t.toLowerCase()
+							|| String(o.label || "").toLowerCase() === t.toLowerCase(); });
+						if (exact.length === 1) return vm.pick(exact[0]);
+						vm.hide();                                            // not a valid choice: keep the old value
+					}, 150);
+				},
+				onKey: function (e) {
+					if (e.key === "ArrowDown") { e.preventDefault(); if (!this.open) this.show(); this.hi = Math.min(this.hi + 1, this.matches.length - 1); this.scrollHi(); }
+					else if (e.key === "ArrowUp") { e.preventDefault(); this.hi = Math.max(this.hi - 1, 0); this.scrollHi(); }
+					else if (e.key === "Enter") { e.preventDefault(); if (this.open && this.matches[this.hi]) this.pick(this.matches[this.hi]); }
+					else if (e.key === "Escape") { this.hide(); }
+				},
+				scrollHi: function () {
+					var vm = this;
+					vm.$nextTick(function () { var el = vm.$refs.list && vm.$refs.list.children[vm.hi]; if (el) el.scrollIntoView({ block: "nearest" }); });
+				},
+			},
+			beforeDestroy: function () { this.hide(); },
+			template:
+				'<div class="hub-combo" :class="{ open: open, ro: readonly }">'
+				+ '<input ref="inp" :value="text" :placeholder="placeholder" :readonly="readonly" autocomplete="off" spellcheck="false"'
+				+ ' @input="onInput" @focus="onFocus" @blur="onBlur" @keydown="onKey">'
+				+ '<span class="hub-combo-car" v-if="!readonly"></span>'
+				+ '<div v-if="open" ref="list" class="hub-combo-list" :style="pos" @mousedown.prevent>'
+				+ '<div v-for="(o, i) in matches" :key="o.value" class="hub-combo-opt" :class="{ hi: i === hi, cur: o.value === value }"'
+				+ ' @mouseenter="hi = i" @click="pick(o)"><b>{{ o.value }}</b>'
+				+ '<span v-if="o.label && o.label !== o.value">{{ o.label }}</span><small v-if="o.sub">{{ o.sub }}</small></div>'
+				+ '<div v-if="!matches.length" class="hub-combo-none">No match</div></div></div>',
+		});
+	}
 
 	// ── top bar wiring ──
 	document.addEventListener("DOMContentLoaded", function () {
@@ -113,6 +249,24 @@
 				location.search = q.toString();
 			});
 		}
+		// Payments ▾ menu in the top bar
+		document.querySelectorAll(".hub-dd").forEach(function (dd) {
+			var b = dd.querySelector(".hub-dd-b");
+			b.addEventListener("click", function (e) {
+				e.stopPropagation();
+				var open = !dd.classList.contains("open");
+				document.querySelectorAll(".hub-dd.open").forEach(function (x) { x.classList.remove("open"); });
+				dd.classList.toggle("open", open);
+				b.setAttribute("aria-expanded", open ? "true" : "false");
+			});
+		});
+		document.addEventListener("click", function () {
+			document.querySelectorAll(".hub-dd.open").forEach(function (x) {
+				x.classList.remove("open");
+				x.querySelector(".hub-dd-b").setAttribute("aria-expanded", "false");
+			});
+		});
+
 		var burger = document.querySelector(".hub-burger"), top = document.querySelector(".hub-top");
 		if (burger && top) {
 			burger.addEventListener("click", function (e) {

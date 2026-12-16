@@ -42,8 +42,7 @@
 			<button v-for="t in types" :key="t" :class="{ on: type === t }" @click="setType(t)">[[ t ]]</button>
 		</div>
 		<div class="hub-search">
-			<input type="search" list="gl-names" v-model="pick" @input="typed" @change="choose" @keydown.enter.prevent="choose" :placeholder="'Type to find a ' + type.toLowerCase() + '…'">
-			<datalist id="gl-names"><option v-for="o in options" :key="o.value" :value="o.value">[[ o.label ]]</option></datalist>
+			<hub-combo :value="sel ? sel.name : ''" :options="options" :placeholder="'Search ' + type.toLowerCase() + '…'" @change="pick = $event; choose()"></hub-combo>
 		</div>
 	</div>
 
