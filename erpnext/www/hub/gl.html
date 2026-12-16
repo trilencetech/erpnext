@@ -1,0 +1,296 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_head %}
+<style>
+	.gl-t td.sum { font-weight: 800; color: #312e81; }
+	@media (min-width: 761px) { table.gl-t { table-layout: fixed; } }
+	.gl-t tr.entry td:first-child, .gl-t tr.entry td.lead { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.gl-t tr.open td { background: #fdf3d8 !important; color: #7c4a03; font-weight: 700; }
+	.gl-t tr.tot td { background: #e2e5ff !important; font-weight: 800; color: #312e81; }
+	.gl-t tr.close td { background: #d6dbfe !important; font-weight: 800; color: #1e1b4b; border-top: 2px solid #b9c0fb; }
+	.gl-t .drcr { font-size: 11px; font-weight: 800; margin-left: 5px; padding: 1px 6px; border-radius: 5px; }
+	.gl-t .drcr.dr { background: #fde4e8; color: #be123c; } .gl-t .drcr.cr { background: #d9f5e8; color: #047857; }
+	.gl-t td.dr { color: #1d4ed8; } .gl-t td.cr { color: #047857; }
+	.gl-t .vt.cn { background: #fde9b4; color: #92400e; }
+	.gl-t .vt { display: inline-block; margin-top: 3px; font-size: 11px; font-weight: 800; color: #5b21b6; background: #ece5fe; padding: 1px 7px; border-radius: 6px; }
+	.gl-pick { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+	.gl-pick .hub-search { min-width: 280px; }
+	@media (max-width: 760px) {
+		.gl-pick { flex-direction: column; align-items: stretch; }
+		.gl-pick .hub-presets { width: 100%; }
+		.gl-pick .hub-presets button { flex: 1; }
+	}
+</style>
+{% endblock %}
+
+{% block hub_content %}
+<div id="gl" v-cloak>
+	<a class="hub-back" :href="Hub.url.reports()">← Reports</a>
+	<div class="hub-head">
+		<div>
+			<div class="hub-title">General Ledger</div>
+			<div class="hub-subtitle">[[ company ]] · [[ Hub.date(from) ]] to [[ Hub.date(to) ]]</div>
+		</div>
+		<div style="display:flex;gap:10px;flex-wrap:wrap">
+			<button class="hub-btn primary" @click="print" :disabled="!html">📄 PDF / Print</button>
+			<a class="hub-btn" :href="deskUrl" target="_blank">Open in ERPNext</a>
+		</div>
+	</div>
+
+	<div class="gl-pick">
+		<div class="hub-presets">
+			<button v-for="t in types" :key="t" :class="{ on: type === t }" @click="setType(t)">[[ t ]]</button>
+		</div>
+		<div class="hub-search">
+			<input type="search" list="gl-names" v-model="pick" @input="typed" @change="choose" @keydown.enter.prevent="choose" :placeholder="'Type to find a ' + type.toLowerCase() + '…'">
+			<datalist id="gl-names"><option v-for="o in options" :key="o.value" :value="o.value">[[ o.label ]]</option></datalist>
+		</div>
+	</div>
+
+	<div class="hub-controls">
+		<div class="hub-dates">
+			<div class="hub-presets">
+				<button v-for="p in presets" :key="p.key" :class="{ on: preset === p.key }" @click="setPreset(p.key)">[[ p.label ]]</button>
+			</div>
+			<template v-if="preset === 'custom'">
+				<input class="hub-input" type="date" v-model="from" @change="load">
+				<span class="lbl">to</span>
+				<input class="hub-input" type="date" v-model="to" @change="load">
+			</template>
+		</div>
+	</div>
+
+	<div class="hub-strip" v-if="sum && !loading">
+		<div class="it"><div class="k">Opening</div><div class="v">[[ Hub.money(Math.abs(sum.opening)) ]] <span class="small">[[ drcr(sum.opening) ]]</span></div></div>
+		<div class="it"><div class="k">Debit</div><div class="v">[[ Hub.money(sum.debit) ]]</div></div>
+		<div class="it"><div class="k">Credit</div><div class="v">[[ Hub.money(sum.credit) ]]</div></div>
+		<div class="it"><div class="k">Closing</div><div class="v">[[ Hub.money(Math.abs(sum.closing)) ]] <span class="small">[[ drcr(sum.closing) ]]</span></div></div>
+	</div>
+
+	<div class="hub-card">
+		<div class="hub-card-h"><span class="t">[[ sel ? (sel.label || sel.name) : 'Ledger' ]]</span><span class="small muted" v-if="rows.length">[[ entries ]] entries · from the General Ledger report</span></div>
+		<div v-if="err" class="hub-empty"><div class="big">⚠️</div>[[ err ]]</div>
+		<div v-else-if="!sel" class="hub-empty"><div class="big">📒</div>Choose a [[ type.toLowerCase() ]] above to see its ledger.</div>
+		<div v-else-if="loading" class="hub-loading">Running General Ledger…</div>
+		<div v-else-if="!html" class="hub-empty"><div class="big">🗂️</div>No ledger entries for this period. Try “Last year” or Custom dates.</div>
+		<div v-else class="hub-table-wrap">
+			<table class="hub-table stack gl-t">
+				<colgroup><col style="width:145px"><col style="width:210px"><col><col style="width:150px"><col style="width:150px"><col style="width:180px"></colgroup>
+				<thead><tr><th>Date</th><th>Voucher</th><th>Against Account</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
+				<tbody>
+					<tr v-for="(r, i) in rows" :key="i" :class="r.kind">
+						<template v-if="r.kind === 'entry'">
+							<td data-label="Date">[[ Hub.date(r.posting_date) ]]</td>
+							<td class="lead"><div><a class="doc" :href="vurl(r)" target="_blank">[[ r.voucher_no ]]</a></div><span class="vt" :class="{ cn: r.is_cn }">[[ r.is_cn ? 'Credit Note' : r.voucher_type ]]</span></td>
+							<td data-label="Against">[[ r.against || '—' ]]</td>
+							<td data-label="Debit" class="num dr">[[ r.debit ? Hub.money(r.debit) : '' ]]</td>
+							<td data-label="Credit" class="num cr">[[ r.credit ? Hub.money(r.credit) : '' ]]</td>
+							<td data-label="Balance" class="num"><b>[[ Hub.money(Math.abs(r.balance)) ]]</b><span v-if="r.balance" class="drcr" :class="r.balance > 0 ? 'dr' : 'cr'">[[ drcr(r.balance) ]]</span></td>
+						</template>
+						<template v-else>
+							<td class="lead sum" colspan="3">[[ r.label ]]</td>
+							<td data-label="Debit" class="num">[[ Hub.money(r.debit) ]]</td>
+							<td data-label="Credit" class="num">[[ Hub.money(r.credit) ]]</td>
+							<td data-label="Balance" class="num">[[ Hub.money(Math.abs(r.balance)) ]]<span v-if="r.balance" class="drcr" :class="r.balance > 0 ? 'dr' : 'cr'">[[ drcr(r.balance) ]]</span></td>
+						</template>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+// Minimal desk shims so the General Ledger "Custom Report" builder runs on a website page
+(function () {
+	// (written as window["_" + "_"] because Frappe rejects page templates containing a dot followed by two underscores)
+	if (typeof window["_" + "_"] !== "function") window["_" + "_"] = function (s) { return s; };
+	frappe.router = frappe.router || {};
+	frappe.router.slug = frappe.router.slug || function (s) { return String(s || "").toLowerCase().replace(/ /g, "-"); };
+	frappe.datetime = frappe.datetime || {};
+	frappe.datetime.get_today = frappe.datetime.get_today || Hub.today;
+	if (typeof window.flt !== "function") {
+		window.flt = function (v, p) {
+			v = parseFloat(v) || 0;
+			return p == null ? v : Math.round(v * Math.pow(10, p)) / Math.pow(10, p);
+		};
+	}
+})();
+</script>
+<script>
+{{ gl_js | safe }}
+</script>
+<script>
+(function () {
+	var REPORT = "General Ledger";
+	var CATEGORIZE = "Categorize by Voucher (Consolidated)";
+	var iso = function (d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+	var SRC = {
+		Customer: { doctype: "Customer", fields: ["name", "customer_name as label", "tax_id"] },
+		Supplier: { doctype: "Supplier", fields: ["name", "supplier_name as label", "tax_id"] },
+		Account: { doctype: "Account", fields: ["name", "account_name as label"] },
+	};
+
+	new Vue({
+		el: "#gl",
+		delimiters: ["[[", "]]"],
+		data: function () {
+			var q = new URLSearchParams(location.search);
+			var type = SRC[q.get("type")] ? q.get("type") : "Customer";
+			return {
+				Hub: Hub, company: Hub.company(), types: Object.keys(SRC), type: type,
+				options: [], byName: {}, pick: q.get("name") || "", sel: null,
+				preset: q.get("range") || "fy", from: q.get("from") || "", to: q.get("to") || "",
+				presets: [
+					{ key: "month", label: "This month" }, { key: "last", label: "Last month" },
+					{ key: "fy", label: "This year" }, { key: "lfy", label: "Last year" }, { key: "custom", label: "Custom" },
+				],
+				html: "", rows: [], loading: false, err: "", co: null,
+			};
+		},
+		computed: {
+			entries: function () { return this.rows.filter(function (r) { return r.kind === "entry"; }).length; },
+			sum: function () {
+				var o = this.rows.find(function (r) { return r.kind === "open"; });
+				var t = this.rows.find(function (r) { return r.kind === "tot"; });
+				var c = this.rows.find(function (r) { return r.kind === "close"; });
+				if (!t && !c) return null;
+				return { opening: o ? o.balance : 0, debit: t ? t.debit : 0, credit: t ? t.credit : 0, closing: c ? c.balance : (t ? t.balance : 0) };
+			},
+			filters: function () {
+				var f = { company: this.company, from_date: this.from, to_date: this.to, categorize_by: CATEGORIZE,
+					include_dimensions: 1, include_default_book_entries: 1 };
+				if (!this.sel) return f;
+				if (this.type === "Account") f.account = [this.sel.name];
+				else {
+					f.party_type = this.type; f.party = [this.sel.name];
+					f.party_name = this.sel.label || this.sel.name; f.tax_id = this.sel.tax_id || "";
+				}
+				return f;
+			},
+			deskUrl: function () {
+				var f = this.filters, q = new URLSearchParams({ company: f.company, from_date: f.from_date, to_date: f.to_date, categorize_by: CATEGORIZE });
+				if (f.party_type) { q.set("party_type", f.party_type); q.set("party", JSON.stringify(f.party)); }
+				if (f.account) q.set("account", JSON.stringify(f.account));
+				return "/app/query-report/General%20Ledger?" + q.toString();
+			},
+		},
+		methods: {
+			range: function () {
+				var t = new Date(), y = t.getFullYear(), m = t.getMonth();
+				if (this.preset === "month") { this.from = iso(new Date(y, m, 1)); this.to = iso(new Date(y, m + 1, 0)); }
+				else if (this.preset === "last") { this.from = iso(new Date(y, m - 1, 1)); this.to = iso(new Date(y, m, 0)); }
+				else if (this.preset === "lfy" && Hub.boot.fy_start) {
+					var a = new Date(Hub.boot.fy_start + "T00:00:00"), b = new Date(Hub.boot.fy_end + "T00:00:00");
+					this.from = iso(new Date(a.getFullYear() - 1, a.getMonth(), a.getDate())); this.to = iso(new Date(b.getFullYear() - 1, b.getMonth(), b.getDate()));
+				}
+				else if (this.preset === "fy") { this.from = Hub.boot.fy_start || iso(new Date(y, 0, 1)); this.to = Hub.boot.fy_end || iso(t); }
+			},
+			setPreset: function (k) { this.preset = k; if (k !== "custom") this.range(); this.load(); },
+			setType: function (t) {
+				if (t === this.type) return;
+				this.type = t; this.pick = ""; this.sel = null; this.html = ""; this.rows = []; this.err = "";
+				this.sync(); this.loadOptions();
+			},
+			loadOptions: function () {
+				var vm = this, s = SRC[vm.type], filters = vm.type === "Account" ? { company: vm.company, is_group: 0 } : { disabled: 0 };
+				return Hub.call("frappe.client.get_list", {
+					doctype: s.doctype, fields: s.fields, filters: filters, order_by: "name asc", limit_page_length: 0,
+				}).then(function (rows) {
+					vm.options = (rows || []).map(function (r) {
+						return { value: r.name, label: r.label && r.label !== r.name ? r.label : "", name: r.name, tax_id: r.tax_id };
+					});
+					vm.byName = {};
+					vm.options.forEach(function (o) { vm.byName[o.value] = o; });
+				});
+			},
+			// Picking from the list fires "input" (not "change" until the box loses focus), so load as soon as the text matches a name
+			typed: function () {
+				var v = (this.pick || "").trim();
+				if (!v) { this.sel = null; this.html = ""; this.rows = []; this.err = ""; this.sync(); return; }
+				if (this.byName[v] && (!this.sel || this.sel.name !== v)) this.choose();
+			},
+			drcr: function (v) { return v > 0 ? "Dr" : (v < 0 ? "Cr" : ""); },
+			vurl: function (r) {
+				var hub = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note" }[r.voucher_type];
+				return hub ? Hub.url.doc(hub, r.voucher_no) : "/app/" + frappe.router.slug(r.voucher_type) + "/" + encodeURIComponent(r.voucher_no);
+			},
+			// Rows exactly as the General Ledger report returns them; Opening / Total / Closing rows are only labelled
+			toRows: function (data) {
+				var LBL = { "Opening": "open", "Total": "tot", "Closing (Opening + Total)": "close" };
+				// Customer statement: a Sales Invoice that only credits the customer is a return, shown as Credit Note (same rule as the PDF)
+				var customer = this.type === "Customer";
+				return data.map(function (r) {
+					var acc = String(r.account || "").replace(/^'+|'+$/g, "");
+					var kind = r.posting_date ? "entry" : LBL[acc];
+					if (!kind) return null;
+					var is_cn = customer && kind === "entry" && r.voucher_type === "Sales Invoice" && flt(r.credit) > 0 && !flt(r.debit);
+					return Object.assign({}, r, { kind: kind, label: acc, is_cn: is_cn, debit: flt(r.debit), credit: flt(r.credit), balance: flt(r.balance) });
+				}).filter(Boolean);
+			},
+			choose: function () {
+				var v = (this.pick || "").trim(), o = this.byName[v];
+				if (!o) {
+					// Also accept the display name (e.g. customer name) when it is unique
+					var hits = this.options.filter(function (x) { return x.label && x.label.toLowerCase() === v.toLowerCase(); });
+					if (hits.length === 1) { o = hits[0]; this.pick = o.value; }
+				}
+				if (!v) { this.sel = null; this.html = ""; this.rows = []; this.sync(); return; }
+				if (o && this.sel && this.sel.name === o.value && this.html) return;
+				if (!o) { this.sel = null; this.html = ""; this.rows = []; this.err = "No " + this.type.toLowerCase() + " named “" + v + "”. Pick one from the list."; return; }
+				this.err = "";
+				this.sel = { name: o.value, label: o.label, tax_id: o.tax_id };
+				this.load();
+			},
+			sync: function () {
+				var q = new URLSearchParams({ type: this.type, range: this.preset });
+				if (this.sel) q.set("name", this.sel.name);
+				if (this.preset === "custom") { q.set("from", this.from); q.set("to", this.to); }
+				history.replaceState(null, "", "/hub/gl?" + q.toString());
+			},
+			company_info: function () {
+				var vm = this;
+				if (vm.co) return Promise.resolve(vm.co);
+				return Hub.call("frappe.client.get_value", { doctype: "Company", filters: vm.company, fieldname: ["abbr", "tax_id"] })
+					.then(function (r) { vm.co = r || {}; return vm.co; });
+			},
+			load: function () {
+				var vm = this;
+				vm.sync();
+				if (!vm.sel || !vm.from || !vm.to) return;
+				vm.loading = true; vm.err = "";
+				var f = vm.filters;
+				Promise.all([
+					Hub.call("frappe.desk.query_report.run", { report_name: REPORT, filters: f, ignore_prepared_report: true }),
+					vm.company_info(),
+				]).then(function (res) {
+					var rows = (res[0] && res[0].result || []).filter(function (x) { return x && !Array.isArray(x); });
+					var hasEntries = rows.some(function (r) { return r.posting_date; });
+					vm.rows = hasEntries ? vm.toRows(rows) : [];
+					// The coloured statement is prepared now but only opened when "PDF / Print" is clicked
+					vm.html = hasEntries ? _gl_build_html(rows, f, vm.company, res[1].abbr || "", res[1].tax_id || "") : "";
+					vm.loading = false;
+				}).catch(function () {
+					vm.loading = false; vm.html = "";
+					vm.err = "Could not run the General Ledger. Check that you have access to it.";
+				});
+			},
+			print: function () {
+				if (!this.html) return;
+				// Same as the desk "Custom Report" button: open the statement in a new tab
+				var url = URL.createObjectURL(new Blob([this.html], { type: "text/html;charset=utf-8;" }));
+				window.open(url, "_blank");
+				setTimeout(function () { URL.revokeObjectURL(url); }, 15000);
+			},
+		},
+		mounted: function () {
+			var vm = this;
+			if (vm.preset !== "custom" || !(vm.from && vm.to)) vm.range();
+			vm.loadOptions().then(function () { if (vm.pick) vm.choose(); else vm.sync(); });
+		},
+	});
+})();
+</script>
+{% endblock %}

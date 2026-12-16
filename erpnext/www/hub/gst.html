@@ -1,0 +1,213 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_head %}
+<style>
+	.gst-t tr.sec td { background: linear-gradient(90deg, #e2e5ff, #efe9ff) !important; color: #3730a3; font-weight: 800; font-size: 12.5px;
+		text-transform: uppercase; letter-spacing: .8px; padding-top: 12px; padding-bottom: 12px; }
+	.gst-t tr.tot td { background: #d6dbfe !important; font-weight: 800; color: #1e1b4b; border-top: 2px solid #b9c0fb; }
+	.gst-t tr.sub td:first-child { padding-left: 34px; color: var(--hub-sub); }
+	.gst-t td.neg { color: #be123c; }
+	.gst-month { display: flex; align-items: center; gap: 6px; }
+	.gst-month .hub-btn { padding: 9px 13px; }
+	.gst-month input { min-width: 170px; }
+	@media (min-width: 1025px) { #gst .hub-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+	@media (max-width: 760px) { .gst-month { width: 100%; } .gst-month input { flex: 1; min-width: 0; } }
+</style>
+{% endblock %}
+
+{% block hub_content %}
+<div id="gst" v-cloak>
+	<a class="hub-back" :href="Hub.url.reports()">← Reports</a>
+	<div class="hub-head">
+		<div>
+			<div class="hub-title">GST Summary</div>
+			<div class="hub-subtitle">[[ company ]] · [[ Hub.date(from) ]] to [[ Hub.date(to) ]]</div>
+		</div>
+		<div style="display:flex;gap:10px;flex-wrap:wrap">
+			<button class="hub-btn primary" @click="print" :disabled="!html">📄 PDF / Print (CA Format)</button>
+			<a class="hub-btn" :href="deskUrl" target="_blank">Open in ERPNext</a>
+		</div>
+	</div>
+
+	<div class="hub-controls">
+		<div class="hub-dates">
+			<div class="hub-presets">
+				<button v-for="p in presets" :key="p.key" :class="{ on: preset === p.key }" @click="setPreset(p.key)">[[ p.label ]]</button>
+			</div>
+			<div class="gst-month" v-if="preset === 'pick'">
+				<button class="hub-btn" @click="shift(-1)" title="Previous month">‹</button>
+				<input class="hub-input" type="month" v-model="ym" @change="fromMonth">
+				<button class="hub-btn" @click="shift(1)" title="Next month">›</button>
+			</div>
+			<template v-if="preset === 'custom'">
+				<input class="hub-input" type="date" v-model="from" @change="load">
+				<span class="lbl">to</span>
+				<input class="hub-input" type="date" v-model="to" @change="load">
+			</template>
+		</div>
+	</div>
+
+	<div class="hub-kpis" v-if="p">
+		<div class="hub-card hub-kpi tone-rose">
+			<div class="top"><span class="k">Total liability</span><span class="ic">🧾</span></div>
+			<div class="v">[[ Hub.money(p.sales_total.total_gst) ]]</div>
+			<div class="s">Output GST incl. previous due</div>
+		</div>
+		<div class="hub-card hub-kpi tone-green">
+			<div class="top"><span class="k">Available ITC</span><span class="ic">📦</span></div>
+			<div class="v">[[ Hub.money(p.purch_total.total_gst) ]]</div>
+			<div class="s">Input credit incl. previous ITC</div>
+		</div>
+		<div class="hub-card hub-kpi tone-amber">
+			<div class="top"><span class="k">Payable in cash</span><span class="ic">🏦</span></div>
+			<div class="v">[[ Hub.money(p.util_total.total_gst) ]]</div>
+			<div class="s">After set-off of ITC</div>
+		</div>
+		<div class="hub-card hub-kpi tone-indigo">
+			<div class="top"><span class="k">ITC carry forward</span><span class="ic">➡️</span></div>
+			<div class="v">[[ Hub.money(p.carry.total) ]]</div>
+			<div class="s">Available for next month</div>
+		</div>
+	</div>
+
+	<div class="hub-card">
+		<div class="hub-card-h"><span class="t">GST Monthly CA Summary</span><span class="small muted">Rows from the ERPNext report · PDF opens the CA format</span></div>
+		<div v-if="err" class="hub-empty"><div class="big">⚠️</div>[[ err ]]</div>
+		<div v-else-if="loading" class="hub-loading">Running GST Monthly CA Summary…</div>
+		<div v-else-if="rows && !rows.length" class="hub-empty"><div class="big">🗂️</div>No GST data for this period.</div>
+		<div v-else-if="rows" class="hub-table-wrap">
+			<table class="hub-table gst-t">
+				<thead><tr><th>Particular</th><th class="num">Taxable Amt.</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Total GST</th></tr></thead>
+				<tbody>
+					<tr v-for="(r, i) in table" :key="i" :class="r.kind">
+						<td v-if="r.kind === 'sec'" colspan="6">[[ r.label ]]</td>
+						<template v-else>
+							<td>[[ r.label ]]</td>
+							<td class="num" v-for="k in cols" :key="k" :class="{ neg: r[k] < 0 }">[[ r[k] == null ? '' : Hub.money(r[k]) ]]</td>
+						</template>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+// Minimal desk shims so the report's own CA-format code runs on a website page
+(function () {
+	// (written as window["_" + "_"] because Frappe rejects page templates containing a dot followed by two underscores)
+	if (typeof window["_" + "_"] !== "function") window["_" + "_"] = function (s) { return s; };
+	frappe.query_reports = frappe.query_reports || {};
+	frappe.defaults = frappe.defaults || {};
+	frappe.defaults.get_user_default = frappe.defaults.get_user_default || function (k) { return k === "Company" ? Hub.company() : null; };
+	var dt = frappe.datetime = frappe.datetime || {};
+	var iso = function (d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+	dt.str_to_obj = dt.str_to_obj || function (s) { var p = String(s).slice(0, 10).split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); };
+	dt.str_to_user = dt.str_to_user || function (s) { return Hub.date(s); };
+	dt.month_start = dt.month_start || function () { var t = new Date(); return iso(new Date(t.getFullYear(), t.getMonth(), 1)); };
+	dt.month_end = dt.month_end || function () { var t = new Date(); return iso(new Date(t.getFullYear(), t.getMonth() + 1, 0)); };
+})();
+</script>
+<script>
+{{ gst_js | safe }}
+</script>
+<script>
+(function () {
+	var REPORT = "GST Monthly CA Summary";
+	var iso = function (d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+	var monthRange = function (y, m) { return [iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0))]; };
+
+	new Vue({
+		el: "#gst",
+		delimiters: ["[[", "]]"],
+		data: function () {
+			var q = new URLSearchParams(location.search), t = new Date();
+			return {
+				Hub: Hub, company: Hub.company(), rows: null, p: null, html: "", err: "", loading: false, cols: ["taxable_amt", "igst", "cgst", "sgst", "total_gst"],
+				preset: q.get("range") || "month", from: q.get("from") || "", to: q.get("to") || "",
+				ym: q.get("ym") || (t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0")),
+				presets: [
+					{ key: "month", label: "This month" }, { key: "last", label: "Last month" },
+					{ key: "pick", label: "Choose month" }, { key: "custom", label: "Custom" },
+				],
+			};
+		},
+		computed: {
+			// The report's rows as they are: bold rows without amounts are section headings, bold rows with amounts are totals
+			table: function () {
+				return (this.rows || []).map(function (r) {
+					var raw = String(r.particular || ""), label = raw.replace(/<[^>]+>/g, "").trim();
+					if (!label) return null;
+					var bold = /<(strong|b)>/i.test(raw), has_amt = r.total_gst != null || r.igst != null || r.cgst != null;
+					var kind = bold ? (has_amt ? "tot" : "sec") : (/^\s/.test(raw) ? "sub" : "");
+					return Object.assign({}, r, { label: label, kind: kind });
+				}).filter(Boolean);
+			},
+			deskUrl: function () {
+				return "/app/query-report/" + encodeURIComponent(REPORT) + "?" +
+					new URLSearchParams({ company: this.company, from_date: this.from, to_date: this.to }).toString();
+			},
+		},
+		methods: {
+			range: function () {
+				var t = new Date(), y = t.getFullYear(), m = t.getMonth(), r;
+				if (this.preset === "month") r = monthRange(y, m);
+				else if (this.preset === "last") r = monthRange(y, m - 1);
+				else if (this.preset === "pick") r = monthRange(+this.ym.slice(0, 4), +this.ym.slice(5, 7) - 1);
+				if (r) { this.from = r[0]; this.to = r[1]; }
+			},
+			setPreset: function (k) {
+				this.preset = k;
+				if (k !== "custom") this.range(); // Custom starts from the dates already shown
+				this.load();
+			},
+			fromMonth: function () { if (this.ym) { this.range(); this.load(); } },
+			shift: function (n) {
+				var d = new Date(+this.ym.slice(0, 4), +this.ym.slice(5, 7) - 1 + n, 1);
+				this.ym = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+				this.fromMonth();
+			},
+			sync: function () {
+				var q = new URLSearchParams({ range: this.preset });
+				if (this.preset === "pick") q.set("ym", this.ym);
+				if (this.preset === "custom") { q.set("from", this.from); q.set("to", this.to); }
+				history.replaceState(null, "", "/hub/gst?" + q.toString());
+			},
+			load: function () {
+				var vm = this;
+				if (!vm.from || !vm.to) return;
+				vm.sync();
+				vm.loading = true; vm.err = "";
+				Hub.call("frappe.desk.query_report.run", {
+					report_name: REPORT,
+					filters: { company: vm.company, from_date: vm.from, to_date: vm.to },
+					ignore_prepared_report: true,
+				}).then(function (r) {
+					vm.rows = (r && r.result || []).filter(function (x) { return x && !Array.isArray(x); });
+					vm.p = vm.rows.length ? parse_report_data(vm.rows) : null;
+					vm.html = vm.p ? get_ca_format_html(vm.p, { company: vm.company, from_date: vm.from, to_date: vm.to }) : "";
+					vm.loading = false;
+				}).catch(function () {
+					vm.loading = false; vm.rows = null; vm.p = null;
+					vm.err = "Could not run the GST report. Check that you have access to “" + REPORT + "”.";
+				});
+			},
+			print: function () {
+				if (!this.html) return;
+				// Identical to the desk "CA Format / Print" button
+				var w = window.open("", "_blank");
+				if (!w) { frappe.msgprint ? frappe.msgprint("Please allow pop-ups to print.") : alert("Please allow pop-ups to print."); return; }
+				w.document.write(this.html);
+				w.document.close();
+			},
+		},
+		mounted: function () {
+			if (this.preset !== "custom" || !(this.from && this.to)) this.range();
+			this.load();
+		},
+	});
+})();
+</script>
+{% endblock %}

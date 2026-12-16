@@ -290,6 +290,8 @@ function _gl_build_html(data, f, company, abbr, co_gstin) {
 	var subject = f.party_name || parties.join(", ") || accounts.map(function (a) { return _gl_clean(a, abbr); }).join(", ") || __("General Ledger");
 	var subject_type = parties.length ? (f.party_type || __("Party")) : (accounts.length ? __("Account") : "");
 	var single = sections.length === 1;
+	// Customer statements use the agreed tags (Credit Note / Payment Entry / TDS); every other ledger shows the voucher type exactly as in the ledger
+	var customer_stmt = f.party_type === "Customer" && parties.length > 0;
 
 	var grand = { opening: 0, debit: 0, credit: 0, closing: 0 };
 
@@ -303,10 +305,10 @@ function _gl_build_html(data, f, company, abbr, co_gstin) {
 			bal += dr - cr;
 			tot_dr += dr; tot_cr += cr;
 			var vurl = window.location.origin + "/app/" + frappe.router.slug(e.voucher_type || "") + "/" + encodeURIComponent(e.voucher_no || "");
-			var is_cn = e.voucher_type === "Sales Invoice" && cr > 0 && !dr;
+			var is_cn = customer_stmt && e.voucher_type === "Sales Invoice" && cr > 0 && !dr;
 			var vlabel = is_cn ? "Credit Note" : e.voucher_type;
 			var vcls = is_cn ? "v-cn" : _gl_vclass(e.voucher_type);
-			if (cr > 0 && !is_cn) {
+			if (customer_stmt && cr > 0 && !is_cn) {
 				var is_tds = String(e.against || "").toUpperCase().indexOf("TDS") !== -1;
 				vlabel = is_tds ? "TDS" : "Payment Entry";
 				vcls = is_tds ? "v-tds" : "v-pe";
@@ -368,7 +370,9 @@ function _gl_build_html(data, f, company, abbr, co_gstin) {
 		</div>`;
 	}).join("");
 
-	var close_note = grand.closing > 0 ? "Receivable / Due from party" : (grand.closing < 0 ? "Payable / Advance received" : "Fully settled");
+	var close_note = !parties.length
+		? (grand.closing > 0 ? "Debit balance" : (grand.closing < 0 ? "Credit balance" : "Nil balance"))
+		: grand.closing > 0 ? "Receivable / Due from party" : (grand.closing < 0 ? "Payable / Advance received" : "Fully settled");
 	var close_cls = grand.closing > 0 ? "due" : (grand.closing < 0 ? "adv" : "nil");
 	var today = _gl_date(frappe.datetime.get_today());
 	var title = single ? subject : __("General Ledger");
@@ -411,7 +415,7 @@ function _gl_build_html(data, f, company, abbr, co_gstin) {
 	${body}
 
 	<div class="footer">
-		<span>${_gl_esc(company)} &nbsp;·&nbsp; Statement of Account &nbsp;·&nbsp; Dr = receivable from party, Cr = payable to party</span>
+		<span>${_gl_esc(company)} &nbsp;·&nbsp; Statement of Account &nbsp;·&nbsp; ${parties.length ? "Dr = receivable from party, Cr = payable to party" : "Dr = debit balance, Cr = credit balance"}</span>
 		<span>Printed on ${today}</span>
 	</div>
 	<div class="print-wrap"><button class="print-btn" onclick="window.print()">🖨️&nbsp; Print / Save as PDF</button></div>

@@ -57,6 +57,10 @@
 (function () {
 	var HUB_DOCS = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note" };
 	fsx.base_path = "/hub/reports";
+	fsx.extra_nav = [
+		{ icon: "📒", label: "General Ledger", href: "/hub/gl" },
+		{ icon: "🧮", label: "GST Summary", href: "/hub/gst" },
+	];
 	fsx.voucher_url = function (voucher_type, voucher_no) {
 		if (HUB_DOCS[voucher_type]) return Hub.url.doc(HUB_DOCS[voucher_type], voucher_no);
 		return "/app/" + frappe.router.slug(voucher_type) + "/" + encodeURIComponent(voucher_no);

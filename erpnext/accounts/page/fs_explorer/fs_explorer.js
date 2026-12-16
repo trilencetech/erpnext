@@ -175,9 +175,12 @@ var fsx = {
 			{ key: "sm", icon: "🧾", label: __("Monthly Sales"), href: fsx.url(base, { report: "sales_months" }) },
 			{ key: "pm", icon: "📦", label: __("Monthly Purchases"), href: fsx.url(base, { report: "purchase_months" }) },
 		];
+		// fsx.extra_nav: links to separate pages (not Explorer views) that a host page can add, e.g. the Hub's GST Summary
 		var $nav = fsx.$shell.find(".fsx-nav").html(items.map(function (i) {
 			return `<a data-fsx class="fsx-navitem ${i.key === active ? "on" : ""}" href="${i.href}"><span class="ic">${i.icon}</span>${i.label}</a>`;
-		}).join(""));
+		}).concat((fsx.extra_nav || []).map(function (i) {
+			return `<a class="fsx-navitem" href="${i.href}"><span class="ic">${i.icon}</span>${fsx.esc(i.label)}</a>`;
+		})).join(""));
 		// On narrow screens the menu is a sideways-scrolling row; keep the current item in view
 		var on = $nav.find(".on")[0];
 		if (on && $nav[0].scrollWidth > $nav[0].clientWidth) $nav[0].scrollLeft = Math.max(0, on.offsetLeft - 16);
