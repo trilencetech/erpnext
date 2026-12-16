@@ -3,13 +3,13 @@
 
 {% block hub_content %}
 <div id="si" v-cloak>
-	<a class="hub-back" :href="editName ? Hub.url.doc('sales-invoice', editName) : '/hub/list?dt=sales-invoice'">← [[ editName || 'Sales Invoices' ]]</a>
+	<a class="hub-back" :href="editName ? Hub.url.doc('sales-invoice', editName) : (retAgainst ? Hub.url.doc('sales-invoice', retAgainst) : '/hub/list?dt=sales-invoice')">← [[ editName || retAgainst || 'Sales Invoices' ]]</a>
 	<div v-if="loadErr" class="hub-card hub-empty"><div class="big">🔒</div>[[ loadErr ]]</div>
 	<template v-else>
 
 	<div class="si-bar">
 		<div class="ttl">
-			<b>[[ editName ? 'Edit ' + editName : 'New Sales Invoice' ]]</b>
+			<b>[[ (editName ? 'Edit ' + editName : (inp.is_return ? 'New Credit Note' : 'New Sales Invoice')) ]]<span v-if="editName && inp.is_return"> · Credit Note</span></b>
 			<span class="si-chip" :class="{ busy: busy }">[[ busy ? 'Calculating…' : (editName ? 'Draft · not saved' : 'Not Saved') ]]</span>
 		</div>
 		<div class="acts">
@@ -18,6 +18,10 @@
 		</div>
 	</div>
 
+	<div v-if="inp.is_return" class="si-msg warn" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+		<span>↩ <b>Credit Note</b> (Is Return) against <a :href="Hub.url.doc('sales-invoice', inp.return_against)"><b>[[ inp.return_against ]]</b></a> — quantities are negative; change them to what is being returned.</span>
+		<label class="si-check" style="margin:0"><input type="checkbox" v-model="inp.update_outstanding_for_self" @change="recalc"> Update Outstanding for Self</label>
+	</div>
 	<div v-if="error" class="si-msg err">⚠️ [[ error ]]</div>
 	<div v-if="notes.length" class="si-msg warn">ERPNext says:<ul><li v-for="(n, i) in notes" :key="i">[[ n ]]</li></ul></div>
 
@@ -105,7 +109,7 @@
 	<div class="hub-card si-sec">
 		<div class="hub-card-b si-sum">
 			<div class="si-f"><label>Total Quantity</label><input :value="doc.total_qty || 0" readonly></div>
-			<div class="si-f"><label>Freight</label><input type="text" inputmode="decimal" :value="inp.freight || ''" @input="setFreight($event.target.value)"><div class="hint">Added as a FREIGHT item row, like in ERPNext</div></div>
+			<div class="si-f" v-if="!inp.is_return"><label>Freight</label><input type="text" inputmode="decimal" :value="inp.freight || ''" @input="setFreight($event.target.value)"><div class="hint">Added as a FREIGHT item row, like in ERPNext</div></div>
 			<div class="si-f"><label>Total (INR)</label><input :value="Hub.money(doc.total || 0)" readonly></div>
 		</div>
 	</div>
@@ -178,7 +182,7 @@
 (function () {
 	var seq = 0, uid = 0;
 	var key = function () { return "k" + (++uid); };
-	var blankItem = function () { return { key: key(), item_code: "", qty: 1, rate: null, description: null, gpp_sheets: null }; };
+	var blankItem = function () { return { key: key(), item_code: "", qty: 1, rate: null, description: null, gpp_sheets: null, links: null }; };
 
 	// POST to the Hub API and return { message } or throw a readable error (ERPNext's own message)
 	function post(method, args) {
@@ -203,11 +207,13 @@
 		data: function () {
 			return {
 				Hub: Hub, company: Hub.company(), editName: new URLSearchParams(location.search).get("name") || "", loadErr: "",
+				retAgainst: new URLSearchParams(location.search).get("return_against") || "",
 				meta: { next_no: "", customers: [], items: [], templates: [], tax_categories: [], delivery_notes: [], income_account: "" },
 				// Only what the user types; everything else comes back from ERPNext
 				inp: { customer: "", posting_date: Hub.today(), set_posting_time: false, due_date: "", delivery_challan: "",
 					tax_category: "", taxes_and_charges: "", apply_discount_on: "", additional_discount_percentage: null,
-					discount_amount: null, freight: null, items: [blankItem()], less_items: [] },
+					discount_amount: null, freight: null, is_return: 0, return_against: "", update_outstanding_for_self: 1,
+					items: [blankItem()], less_items: [] },
 				custText: "", doc: { items: [], taxes: [], less_items: [] }, rowMap: [],
 				notes: [], error: "", busy: false, saving: false, showLess: false,
 			};
@@ -258,12 +264,13 @@
 			payload: function () {
 				var i = this.inp, rows = i.items.filter(function (r) { return r.item_code; });
 				this.pendingMap = rows.map(function (r) { return r.key; });
-				return { name: this.editName || null, company: this.company, customer: i.customer, set_posting_time: i.set_posting_time ? 1 : 0,
+				return { name: this.editName || null, company: this.company, customer: i.customer,
+					is_return: i.is_return ? 1 : 0, return_against: i.return_against || null, update_outstanding_for_self: i.update_outstanding_for_self ? 1 : 0, set_posting_time: i.set_posting_time ? 1 : 0,
 					posting_date: i.set_posting_time ? i.posting_date : "", due_date: i.due_date, delivery_challan: i.delivery_challan,
 					tax_category: i.tax_category, taxes_and_charges: i.taxes_and_charges, apply_discount_on: i.apply_discount_on,
 					additional_discount_percentage: i.additional_discount_percentage, discount_amount: i.discount_amount, freight: i.freight,
 					items: rows.map(function (r) {
-						return { name: r.row || null, item_code: r.item_code, qty: r.qty, rate: r.rate, description: r.description, gpp_sheets: r.gpp_sheets, income_account: r.income_account };
+						return { name: r.row || null, links: r.links || null, item_code: r.item_code, qty: r.qty, rate: r.rate, description: r.description, gpp_sheets: r.gpp_sheets, income_account: r.income_account };
 					}),
 					less_items: i.less_items.map(function (l) { return { less_item_description: l.less_item_description, less_weight: l.less_weight, less_rate: l.less_rate }; }),
 				};
@@ -303,20 +310,21 @@
 		},
 		mounted: function () {
 			var vm = this;
-			if (!vm.editName) return vm.loadMeta();
-			// Editing a draft: load its values into the form, then let ERPNext calculate as usual
-			Hub.call("si_load", { name: vm.editName }).then(function (r) {
+			if (!vm.editName && !vm.retAgainst) return vm.loadMeta();
+			// Editing a draft, or a new Credit Note mapped by ERPNext from the original invoice
+			Hub.call(vm.editName ? "si_load" : "si_return_load", { name: vm.editName || vm.retAgainst }).then(function (r) {
 				var x = r.inputs, inp = vm.inp;
 				vm.company = x.company;
 				// Show the draft's company in the top bar too (display only; the user's saved choice is not changed)
 				var sel = document.querySelector(".hub-company");
 				if (sel) sel.value = x.company;
 				["customer", "due_date", "delivery_challan", "tax_category", "taxes_and_charges", "apply_discount_on",
-					"additional_discount_percentage", "discount_amount", "freight"].forEach(function (f) { inp[f] = x[f] == null ? inp[f] : x[f]; });
+					"additional_discount_percentage", "discount_amount", "freight", "is_return", "return_against",
+					"update_outstanding_for_self"].forEach(function (f) { inp[f] = x[f] == null ? inp[f] : x[f]; });
 				inp.set_posting_time = !!x.set_posting_time;
 				inp.posting_date = x.posting_date || inp.posting_date;
 				inp.items = (x.items || []).map(function (it) {
-					return Object.assign(blankItem(), it, { key: key(), row: it.name, auto: it.item_code === "FREIGHT" && !!x.freight });
+					return Object.assign(blankItem(), it, { key: key(), row: it.name || null, auto: it.item_code === "FREIGHT" && !!x.freight && !x.is_return });
 				});
 				if (!inp.items.length) inp.items = [blankItem()];
 				inp.less_items = (x.less_items || []).map(function (l) { return Object.assign({ key: key() }, l); });
@@ -324,7 +332,8 @@
 				vm.custText = x.customer || "";
 				vm.doc = r.doc; vm.rowMap = inp.items.filter(function (it) { return it.item_code; }).map(function (it) { return it.key; });
 				vm.loadMeta();
-			}, function () { vm.loadErr = "This draft could not be opened for editing. It may already be submitted, or you may not have permission."; });
+			}, function () { vm.loadErr = vm.editName ? "This draft could not be opened for editing. It may already be submitted, or you may not have permission."
+				: "A Credit Note could not be started for " + vm.retAgainst + ". It must be a submitted Sales Invoice you can access."; });
 		},
 	});
 })();

@@ -54,6 +54,8 @@
 			<a class="hub-btn primary" :href="printUrl" target="_blank">🖨️ Print</a>
 			<a class="hub-btn" :href="pdfUrl" target="_blank">⬇️ Download PDF</a>
 			<a v-if="d.docstatus === 0 && d.can_write && editUrl" class="hub-btn" :href="editUrl">✏️ Edit in Hub</a>
+			<a v-if="retUrl" class="hub-btn" :href="retUrl">↩ [[ noteLabel ]]</a>
+			<button v-if="retUrl" class="hub-btn" @click="openQuick">⚡ Quick [[ noteLabel ]]</button>
 			<a v-if="payUrl" class="hub-btn primary" :href="payUrl">💰 [[ d.dt === 'sales-invoice' ? 'Receive Payment' : 'Make Payment' ]]</a>
 			<button v-if="d.can_submit" class="hub-btn primary" @click="submit" :disabled="submitting">[[ submitting ? 'Submitting…' : '✅ Submit' ]]</button>
 			<a class="hub-btn soft" :href="d.desk_url" target="_blank">[[ d.can_write ? '✏️ Edit in ERPNext' : '🖥️ Open in ERPNext' ]]</a>
@@ -238,6 +240,31 @@
 			</div>
 		</div>
 	</template>
+
+	<!-- Quick Credit / Debit Note (same fields as the desk dialog; created by the existing quick-note function) -->
+	<div v-if="quick.open" class="hub-modal" @click.self="quick.open = false">
+		<div class="hub-modal-box" style="max-width:560px">
+			<div class="hub-modal-t">⚡ Quick [[ noteLabel ]] — [[ d.party_name || d.party ]]</div>
+			<div class="si-msg warn" style="margin:8px 0 14px">Against <b>[[ d.name ]]</b> · invoice date [[ Hub.date(d.posting_date) ]] · created and <b>submitted</b> straight away</div>
+			<div class="si-grid" style="grid-template-columns:1fr 1fr">
+				<div class="si-f"><label>[[ noteLabel ]] Date <span class="req">*</span></label><input type="date" v-model="quick.date"></div>
+				<div class="si-f"><label>Amount (taxable, excl. GST) <span class="req">*</span></label><input type="text" inputmode="decimal" v-model="quick.amount" placeholder="0.00"></div>
+				<div class="si-f" style="grid-column:1/-1"><label>Reason / Narration <span class="req">*</span></label>
+					<input v-model="quick.reason" :placeholder="'e.g. Rate difference on Invoice ' + d.name"></div>
+			</div>
+			<div class="si-tot" style="margin-top:16px" v-if="quickAmount > 0">
+				<span class="k">Base Amount</span><span class="v">[[ Hub.money(quickAmount) ]]</span>
+				<template v-for="(t, i) in d.taxes"><span class="k" :key="'k' + i">[[ t.description ]] @ [[ t.rate ]]%</span><span class="v" :key="'v' + i">[[ Hub.money(quickTax(t)) ]]</span></template>
+				<span class="k grand">Total [[ noteLabel ]]</span><span class="v grand">[[ Hub.money(quickTotal) ]]</span>
+			</div>
+			<div v-if="quick.err" class="si-msg err" style="margin-top:12px">⚠️ [[ quick.err ]]</div>
+			<div class="hub-modal-a">
+				<button class="hub-btn" @click="quick.open = false" :disabled="quick.busy">Cancel</button>
+				<button class="hub-btn primary" @click="createQuick" :disabled="quick.busy || !(quickAmount > 0) || !quick.reason || !quick.date">
+					[[ quick.busy ? 'Creating…' : 'Create ' + noteLabel ]]</button>
+			</div>
+		</div>
+	</div>
 </div>
 {% endblock %}
 
@@ -247,7 +274,8 @@ var DT = {{ dt | json }}, DOCNAME = {{ docname | json }};
 new Vue({
 	el: "#doc",
 	delimiters: ["[[", "]]"],
-	data: { Hub: Hub, d: null, err: "", format: "", submitting: false, submitErr: "" },
+	data: { Hub: Hub, d: null, err: "", format: "", submitting: false, submitErr: "",
+		quick: { open: false, date: "", amount: "", reason: "", busy: false, err: "" } },
 	computed: {
 		formatList: function () {
 			var l = this.d.formats.slice();
@@ -272,6 +300,14 @@ new Vue({
 			var text = new DOMParser().parseFromString(html, "text/html").body.textContent || "";
 			return text.replace(/\n{3,}/g, "\n\n").trim();
 		},
+		noteLabel: function () { return this.d.dt === "purchase-invoice" ? "Debit Note" : "Credit Note"; },
+		// Submitted, non-return invoice: Credit / Debit Note through ERPNext's own return mapping
+		retUrl: function () {
+			if (["sales-invoice", "purchase-invoice"].indexOf(this.d.dt) === -1 || this.d.docstatus !== 1 || this.d.is_return) return "";
+			return (this.d.dt === "sales-invoice" ? "/hub/new-invoice" : "/hub/new-purchase") + "?return_against=" + encodeURIComponent(this.d.name);
+		},
+		quickAmount: function () { return parseFloat(String(this.quick.amount || "").replace(",", ".")) || 0; },
+		quickTotal: function () { var vm = this; return vm.quickAmount + (vm.d.taxes || []).reduce(function (s, t) { return s + vm.quickTax(t); }, 0); },
 		entry: function () { return this.d.dt === "payment-entry" || this.d.dt === "journal-entry"; },
 		editUrl: function () {
 			var form = { "sales-invoice": "/hub/new-invoice", "purchase-invoice": "/hub/new-purchase", "delivery-note": "/hub/new-delivery", "payment-entry": "/hub/new-payment", "journal-entry": "/hub/new-journal" }[this.d.dt];
@@ -289,6 +325,22 @@ new Vue({
 		},
 	},
 	methods: {
+		quickTax: function (t) { return Math.round(this.quickAmount * (t.rate || 0)) / 100; },
+		openQuick: function () {
+			// desk defaults: date = invoice date
+			this.quick = { open: true, date: this.d.posting_date, amount: "", reason: "", busy: false, err: "" };
+		},
+		// Calls the existing create_quick_credit_note / create_quick_debit_note (creates and submits the note)
+		createQuick: function () {
+			var vm = this, si = vm.d.dt === "sales-invoice";
+			vm.quick.busy = true; vm.quick.err = "";
+			var args = { return_against: vm.d.name, posting_date: vm.quick.date, reason: vm.quick.reason };
+			args[si ? "credit_amount" : "debit_amount"] = vm.quickAmount;
+			Hub.post(si ? "erpnext.accounts.doctype.sales_invoice.quick_credit_note.create_quick_credit_note"
+			            : "erpnext.accounts.doctype.purchase_invoice.purchase_invoice.create_quick_debit_note", args)
+				.then(function (name) { location.href = Hub.url.doc(vm.d.dt, name); })
+				.catch(function (e) { vm.quick.busy = false; vm.quick.err = e.message; });
+		},
 		refUrl: function (doctype, name) {
 			var dt = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note",
 				"Payment Entry": "payment-entry", "Journal Entry": "journal-entry" }[doctype];

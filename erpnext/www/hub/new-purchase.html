@@ -2,13 +2,13 @@
 
 {% block hub_content %}
 <div id="pi" v-cloak>
-	<a class="hub-back" :href="editName ? Hub.url.doc('purchase-invoice', editName) : '/hub/list?dt=purchase-invoice'">← [[ editName || 'Purchase Invoices' ]]</a>
+	<a class="hub-back" :href="editName ? Hub.url.doc('purchase-invoice', editName) : (retAgainst ? Hub.url.doc('purchase-invoice', retAgainst) : '/hub/list?dt=purchase-invoice')">← [[ editName || retAgainst || 'Purchase Invoices' ]]</a>
 	<div v-if="loadErr" class="hub-card hub-empty"><div class="big">🔒</div>[[ loadErr ]]</div>
 	<template v-else>
 
 	<div class="si-bar">
 		<div class="ttl">
-			<b>[[ editName ? 'Edit ' + editName : 'New Purchase Invoice' ]]</b>
+			<b>[[ (editName ? 'Edit ' + editName : (inp.is_return ? 'New Debit Note' : 'New Purchase Invoice')) ]]<span v-if="editName && inp.is_return"> · Debit Note</span></b>
 			<span class="si-chip" :class="{ busy: busy }">[[ busy ? 'Calculating…' : (editName ? 'Draft · not saved' : 'Not Saved') ]]</span>
 		</div>
 		<div class="acts">
@@ -17,6 +17,10 @@
 		</div>
 	</div>
 
+	<div v-if="inp.is_return" class="si-msg warn" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+		<span>↩ <b>Debit Note</b> (Is Return) against <a :href="Hub.url.doc('purchase-invoice', inp.return_against)"><b>[[ inp.return_against ]]</b></a> — quantities are negative; change them to what is being returned.</span>
+		<label class="si-check" style="margin:0"><input type="checkbox" v-model="inp.update_outstanding_for_self" @change="recalc"> Update Outstanding for Self</label>
+	</div>
 	<div v-if="error" class="si-msg err">⚠️ [[ error ]]</div>
 	<div v-if="notes.length" class="si-msg warn">ERPNext says:<ul><li v-for="(n, i) in notes" :key="i">[[ n ]]</li></ul></div>
 
@@ -161,7 +165,7 @@
 (function () {
 	var seq = 0, uid = 0;
 	var key = function () { return "k" + (++uid); };
-	var blankItem = function () { return { key: key(), row: null, item_code: "", qty: 1, rate: null, description: null }; };
+	var blankItem = function () { return { key: key(), row: null, item_code: "", qty: 1, rate: null, description: null, links: null }; };
 
 	new Vue({
 		el: "#pi",
@@ -169,11 +173,13 @@
 		data: function () {
 			return {
 				Hub: Hub, company: Hub.company(), editName: new URLSearchParams(location.search).get("name") || "", loadErr: "",
+				retAgainst: new URLSearchParams(location.search).get("return_against") || "",
 				meta: { suppliers: [], items: [], templates: [], tax_categories: [] },
 				// Only what the user types; everything else comes back from ERPNext
 				inp: { supplier: "", posting_date: Hub.today(), set_posting_time: false, due_date: "", bill_no: "", bill_date: "",
 					is_reverse_charge: false, apply_tds: false, tax_category: "", taxes_and_charges: "", apply_discount_on: "",
-					additional_discount_percentage: null, discount_amount: null, master_rate: null, items: [blankItem()] },
+					additional_discount_percentage: null, discount_amount: null, master_rate: null,
+					is_return: 0, return_against: "", update_outstanding_for_self: 1, items: [blankItem()] },
 				doc: { items: [], taxes: [] }, rowMap: [], notes: [], error: "", busy: false, saving: false,
 			};
 		},
@@ -208,12 +214,13 @@
 			payload: function () {
 				var i = this.inp, rows = i.items.filter(function (r) { return r.item_code; });
 				this.pendingMap = rows.map(function (r) { return r.key; });
-				return { name: this.editName || null, company: this.company, supplier: i.supplier, set_posting_time: i.set_posting_time ? 1 : 0,
+				return { name: this.editName || null, company: this.company, supplier: i.supplier,
+					is_return: i.is_return ? 1 : 0, return_against: i.return_against || null, update_outstanding_for_self: i.update_outstanding_for_self ? 1 : 0, set_posting_time: i.set_posting_time ? 1 : 0,
 					posting_date: i.set_posting_time ? i.posting_date : "", due_date: i.due_date, bill_no: i.bill_no, bill_date: i.bill_date,
 					is_reverse_charge: i.is_reverse_charge ? 1 : 0, apply_tds: i.apply_tds ? 1 : 0,
 					tax_category: i.tax_category, taxes_and_charges: i.taxes_and_charges, apply_discount_on: i.apply_discount_on,
 					additional_discount_percentage: i.additional_discount_percentage, discount_amount: i.discount_amount, master_rate: i.master_rate,
-					items: rows.map(function (r) { return { name: r.row || null, item_code: r.item_code, qty: r.qty, rate: r.rate, description: r.description }; }),
+					items: rows.map(function (r) { return { name: r.row || null, links: r.links || null, uom: r.uom || null, item_code: r.item_code, qty: r.qty, rate: r.rate, description: r.description }; }),
 				};
 			},
 			recalcSoon: Hub.debounce(function () { this.recalc(); }, 450),
@@ -247,21 +254,23 @@
 		mounted: function () {
 			var vm = this;
 			var meta = function () { return Hub.call("pi_form_data", { company: vm.company }).then(function (m) { vm.meta = m; }); };
-			if (!vm.editName) return meta();
-			// Editing a draft: load its values into the form, then let ERPNext calculate as usual
-			Hub.call("pi_load", { name: vm.editName }).then(function (r) {
+			if (!vm.editName && !vm.retAgainst) return meta();
+			// Editing a draft, or a new Debit Note mapped by ERPNext from the original invoice
+			Hub.call(vm.editName ? "pi_load" : "pi_return_load", { name: vm.editName || vm.retAgainst }).then(function (r) {
 				var x = r.inputs, inp = vm.inp;
 				vm.company = x.company;
 				var sel = document.querySelector(".hub-company");
 				if (sel) sel.value = x.company;
 				["supplier", "due_date", "bill_no", "bill_date", "tax_category", "taxes_and_charges", "apply_discount_on",
-					"additional_discount_percentage", "discount_amount", "master_rate", "posting_date"].forEach(function (f) { if (x[f] != null && x[f] !== "") inp[f] = x[f]; });
+					"additional_discount_percentage", "discount_amount", "master_rate", "posting_date", "return_against"].forEach(function (f) { if (x[f] != null && x[f] !== "") inp[f] = x[f]; });
+				inp.is_return = x.is_return ? 1 : 0; inp.update_outstanding_for_self = x.update_outstanding_for_self == null ? 1 : (x.update_outstanding_for_self ? 1 : 0);
 				inp.set_posting_time = !!x.set_posting_time; inp.is_reverse_charge = !!x.is_reverse_charge; inp.apply_tds = !!x.apply_tds;
-				inp.items = (x.items || []).map(function (it) { return Object.assign(blankItem(), it, { key: key(), row: it.name }); });
+				inp.items = (x.items || []).map(function (it) { return Object.assign(blankItem(), it, { key: key(), row: it.name || null }); });
 				if (!inp.items.length) inp.items = [blankItem()];
 				vm.doc = r.doc; vm.rowMap = inp.items.filter(function (it) { return it.item_code; }).map(function (it) { return it.key; });
 				meta();
-			}, function () { vm.loadErr = "This draft could not be opened for editing. It may already be submitted, or you may not have permission."; });
+			}, function () { vm.loadErr = vm.editName ? "This draft could not be opened for editing. It may already be submitted, or you may not have permission."
+				: "A Debit Note could not be started for " + vm.retAgainst + ". It must be a submitted Purchase Invoice you can access."; });
 		},
 	});
 })();

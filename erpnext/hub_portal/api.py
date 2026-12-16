@@ -384,8 +384,11 @@ def submit_doc(dt, name):
 SI_HEADER_INPUTS = (
 	"company", "customer", "posting_date", "set_posting_time", "due_date", "delivery_challan",
 	"tax_category", "taxes_and_charges", "apply_discount_on", "additional_discount_percentage",
-	"discount_amount", "freight", "remarks",
+	"discount_amount", "freight", "remarks", "is_return", "return_against", "update_outstanding_for_self",
 )
+# Links ERPNext's return mapping puts on each row (kept so its return checks — e.g. not more than invoiced — work)
+SI_LINK_FIELDS = ("sales_invoice_item", "dn_detail", "delivery_note", "so_detail", "sales_order", "income_account",
+                  "warehouse", "cost_center", "item_name", "uom", "conversion_factor", "batch_no", "serial_no")
 SI_ITEM_INPUTS = ("item_code", "qty", "rate", "description", "gpp_sheets", "uom", "income_account")
 SI_LESS_INPUTS = ("less_item_description", "less_weight", "less_rate")
 
@@ -456,8 +459,9 @@ def _si_from_inputs(data):
 				if f in row and (row[f] not in (None, "") or f in ("gpp_sheets",)):
 					child.set(f, row[f])
 		else:
-			child = frappe.get_doc(dict({f: row[f] for f in SI_ITEM_INPUTS if row.get(f) not in (None, "")},
-			                            doctype="Sales Invoice Item", parenttype="Sales Invoice", parentfield="items"))
+			vals = {f: row[f] for f in SI_ITEM_INPUTS if row.get(f) not in (None, "")}
+			vals.update({k: v for k, v in (row.get("links") or {}).items() if k in SI_LINK_FIELDS and v not in (None, "")})
+			child = frappe.get_doc(dict(vals, doctype="Sales Invoice Item", parenttype="Sales Invoice", parentfield="items"))
 		# Same as the desk client script: Size / MM come from the Item master
 		if item_meta.has_field("size") or item_meta.has_field("mm"):
 			size_mm = frappe.db.get_value("Item", child.item_code, ["size", "mm"], as_dict=True) or {}
@@ -514,7 +518,7 @@ def _si_out(doc):
 	        "place_of_supply", "billing_address_gstin", "customer_address", "address_display", "currency",
 	        "selling_price_list", "debit_to", "apply_discount_on", "additional_discount_percentage",
 	        "discount_amount", "freight", "total_qty", "total", "net_total", "total_taxes_and_charges",
-	        "grand_total", "rounding_adjustment", "rounded_total", "in_words", "total_less_amount", "docstatus")
+	        "grand_total", "rounding_adjustment", "rounded_total", "in_words", "total_less_amount", "docstatus", "is_return", "return_against", "update_outstanding_for_self")
 	out = {k: d.get(k) for k in keep}
 	out["items"] = [{k: r.get(k) for k in ("item_code", "item_name", "description", "qty", "uom", "rate",
 	                                        "price_list_rate", "amount", "gpp_sheets", "size", "mm",
@@ -936,8 +940,10 @@ def je_references(company, reference_type, account=None, party_type=None, party=
 PI_HEADER_INPUTS = (
 	"company", "supplier", "posting_date", "set_posting_time", "due_date", "bill_no", "bill_date",
 	"tax_category", "taxes_and_charges", "is_reverse_charge", "apply_tds", "apply_discount_on",
-	"additional_discount_percentage", "discount_amount", "master_rate", "remarks",
+	"additional_discount_percentage", "discount_amount", "master_rate", "remarks", "is_return", "return_against", "update_outstanding_for_self",
 )
+PI_LINK_FIELDS = ("purchase_invoice_item", "po_detail", "purchase_order", "pr_detail", "purchase_receipt", "expense_account",
+                  "warehouse", "cost_center", "item_name", "uom", "conversion_factor", "batch_no", "serial_no")
 PI_ITEM_INPUTS = ("item_code", "qty", "rate", "description", "uom")
 PI_PARTY_FIELDS = (
 	"supplier_name", "supplier_address", "address_display", "contact_person", "contact_display", "contact_mobile",
@@ -995,8 +1001,9 @@ def _pi_from_inputs(data):
 				if row.get(f) not in (None, ""):
 					child.set(f, row[f])
 		else:
-			child = frappe.get_doc(dict({f: row[f] for f in PI_ITEM_INPUTS if row.get(f) not in (None, "")},
-			                            doctype="Purchase Invoice Item", parenttype="Purchase Invoice", parentfield="items"))
+			vals = {f: row[f] for f in PI_ITEM_INPUTS if row.get(f) not in (None, "")}
+			vals.update({k: v for k, v in (row.get("links") or {}).items() if k in PI_LINK_FIELDS and v not in (None, "")})
+			child = frappe.get_doc(dict(vals, doctype="Purchase Invoice Item", parenttype="Purchase Invoice", parentfield="items"))
 		# Same as the desk client script: Size / MM come from the Item master
 		size_mm = frappe.db.get_value("Item", child.item_code, ["size", "mm"], as_dict=True) or {}
 		for f in ("size", "mm"):
@@ -1027,7 +1034,7 @@ def _pi_out(doc):
 	        "is_reverse_charge", "apply_tds", "currency", "credit_to", "apply_discount_on", "additional_discount_percentage",
 	        "discount_amount", "master_rate", "total_qty", "total", "net_total", "taxes_and_charges_added",
 	        "taxes_and_charges_deducted", "total_taxes_and_charges", "grand_total", "rounding_adjustment",
-	        "rounded_total", "in_words", "docstatus")
+	        "rounded_total", "in_words", "docstatus", "is_return", "return_against", "update_outstanding_for_self")
 	out = {k: d.get(k) for k in keep}
 	out["items"] = [{k: r.get(k) for k in ("item_code", "item_name", "description", "qty", "uom", "rate", "amount",
 	                                        "size", "mm", "expense_account", "gst_hsn_code")} for r in d.get("items", [])]
@@ -1228,3 +1235,44 @@ def dn_form_data(company, customer=None):
 		            posting_date=str(s.get("posting_date") or ""), batch_no=s.get("batch_no"))
 		       for s in (get_individual_stock_entries(customer or "", company) or [])],
 	)
+
+
+# ── Credit Note / Debit Note ─────────────────────────────────────────────────
+# Full / partial return: ERPNext's own mapping (make_sales_return / make_debit_note), opened in the Hub form.
+# Quick note: the existing create_quick_credit_note / create_quick_debit_note functions are called directly
+# from the page (same as the desk dialogs).
+
+@frappe.whitelist()
+def si_return_load(name):
+	"""A new Credit Note against a submitted Sales Invoice, as ERPNext's 'Return / Credit Note' maps it."""
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+
+	frappe.get_doc("Sales Invoice", name).check_permission("read")
+	frappe.has_permission("Sales Invoice", "create", throw=True)
+	doc = make_sales_return(name)
+	inputs = {f: doc.get(f) for f in SI_HEADER_INPUTS}
+	inputs.update(name=None, posting_date=str(doc.posting_date or ""), due_date="",
+	              is_return=1, return_against=name)
+	inputs["items"] = [dict(item_code=r.item_code, qty=r.qty, rate=r.rate, description=r.description,
+	                        gpp_sheets=r.get("gpp_sheets"), links={f: r.get(f) for f in SI_LINK_FIELDS})
+	                   for r in doc.items]
+	inputs["less_items"] = [dict(less_item_description=r.less_item_description, less_weight=r.less_weight,
+	                             less_rate=r.less_rate) for r in doc.get("less_items") or []]
+	return dict(inputs=inputs, doc=_si_out(doc))
+
+
+@frappe.whitelist()
+def pi_return_load(name):
+	"""A new Debit Note against a submitted Purchase Invoice, as ERPNext's 'Return / Debit Note' maps it."""
+	from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import make_debit_note
+
+	frappe.get_doc("Purchase Invoice", name).check_permission("read")
+	frappe.has_permission("Purchase Invoice", "create", throw=True)
+	doc = make_debit_note(name)
+	inputs = {f: doc.get(f) for f in PI_HEADER_INPUTS}
+	for f in ("posting_date", "bill_date"):
+		inputs[f] = str(inputs[f]) if inputs[f] else ""
+	inputs.update(name=None, due_date="", is_return=1, return_against=name)
+	inputs["items"] = [dict(item_code=r.item_code, qty=r.qty, rate=r.rate, description=r.description, uom=r.uom,
+	                        links={f: r.get(f) for f in PI_LINK_FIELDS}) for r in doc.items]
+	return dict(inputs=inputs, doc=_pi_out(doc))

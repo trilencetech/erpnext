@@ -97,7 +97,9 @@
 
 	// POST to a Hub API method; resolves with the result or rejects with ERPNext's own message
 	Hub.post = function (method, args) {
-		return fetch("/api/method/erpnext.hub_portal.api." + method, {
+		// a full dotted path calls that ERPNext function directly (e.g. the quick credit/debit note functions)
+		var path = method.indexOf(".") === -1 ? "erpnext.hub_portal.api." + method : method;
+		return fetch("/api/method/" + path, {
 			method: "POST", credentials: "same-origin",
 			headers: { "Content-Type": "application/json", "Accept": "application/json", "X-Frappe-CSRF-Token": frappe.csrf_token },
 			body: JSON.stringify(args || {}),
