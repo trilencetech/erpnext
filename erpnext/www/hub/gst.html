@@ -2,10 +2,10 @@
 
 {% block hub_head %}
 <style>
-	.gst-t tr.sec td { background: linear-gradient(90deg, #e2e5ff, #efe9ff) !important; color: #3730a3; font-weight: 800; font-size: 12.5px;
+	.gst-t tr.gst-sec td { background: linear-gradient(90deg, #e2e5ff, #efe9ff) !important; color: #3730a3; font-weight: 800; font-size: 12.5px;
 		text-transform: uppercase; letter-spacing: .8px; padding-top: 12px; padding-bottom: 12px; }
-	.gst-t tr.tot td { background: #d6dbfe !important; font-weight: 800; color: #1e1b4b; border-top: 2px solid #b9c0fb; }
-	.gst-t tr.sub td:first-child { padding-left: 34px; color: var(--hub-sub); }
+	.gst-t tr.gst-tot td { background: #d6dbfe !important; font-weight: 800; color: #1e1b4b; border-top: 2px solid #b9c0fb; }
+	.gst-t tr.gst-sub td:first-child { padding-left: 34px; color: var(--hub-sub); }
 	.gst-t td.neg { color: #be123c; }
 	.gst-month { display: flex; align-items: center; gap: 6px; }
 	.gst-month .hub-btn { padding: 9px 13px; }
@@ -79,7 +79,7 @@
 			<table class="hub-table gst-t">
 				<thead><tr><th>Particular</th><th class="num">Taxable Amt.</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Total GST</th></tr></thead>
 				<tbody>
-					<tr v-for="(r, i) in table" :key="i" :class="r.kind">
+					<tr v-for="(r, i) in table" :key="i" :class="r.kind ? 'gst-' + r.kind : ''">
 						<td v-if="r.kind === 'sec'" colspan="6">[[ r.label ]]</td>
 						<template v-else>
 							<td>[[ r.label ]]</td>

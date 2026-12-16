@@ -4,10 +4,10 @@
 <style>
 	.gl-t td.sum { font-weight: 800; color: #312e81; }
 	@media (min-width: 761px) { table.gl-t { table-layout: fixed; } }
-	.gl-t tr.entry td:first-child, .gl-t tr.entry td.lead { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.gl-t tr.open td { background: #fdf3d8 !important; color: #7c4a03; font-weight: 700; }
-	.gl-t tr.tot td { background: #e2e5ff !important; font-weight: 800; color: #312e81; }
-	.gl-t tr.close td { background: #d6dbfe !important; font-weight: 800; color: #1e1b4b; border-top: 2px solid #b9c0fb; }
+	.gl-t tr.gl-entry td:first-child, .gl-t tr.gl-entry td.lead { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.gl-t tr.gl-open td { background: #fdf3d8 !important; color: #7c4a03; font-weight: 700; }
+	.gl-t tr.gl-tot td { background: #e2e5ff !important; font-weight: 800; color: #312e81; }
+	.gl-t tr.gl-close td { background: #d6dbfe !important; font-weight: 800; color: #1e1b4b; border-top: 2px solid #b9c0fb; }
 	.gl-t .drcr { font-size: 11px; font-weight: 800; margin-left: 5px; padding: 1px 6px; border-radius: 5px; }
 	.gl-t .drcr.dr { background: #fde4e8; color: #be123c; } .gl-t .drcr.cr { background: #d9f5e8; color: #047857; }
 	.gl-t td.dr { color: #1d4ed8; } .gl-t td.cr { color: #047857; }
@@ -78,7 +78,7 @@
 				<colgroup><col style="width:145px"><col style="width:210px"><col><col style="width:150px"><col style="width:150px"><col style="width:180px"></colgroup>
 				<thead><tr><th>Date</th><th>Voucher</th><th>Against Account</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
 				<tbody>
-					<tr v-for="(r, i) in rows" :key="i" :class="r.kind">
+					<tr v-for="(r, i) in rows" :key="i" :class="'gl-' + r.kind">
 						<template v-if="r.kind === 'entry'">
 							<td data-label="Date">[[ Hub.date(r.posting_date) ]]</td>
 							<td class="lead"><div><a class="doc" :href="vurl(r)" target="_blank">[[ r.voucher_no ]]</a></div><span class="vt" :class="{ cn: r.is_cn }">[[ r.is_cn ? 'Credit Note' : r.voucher_type ]]</span></td>
@@ -89,9 +89,9 @@
 						</template>
 						<template v-else>
 							<td class="lead sum" colspan="3">[[ r.label ]]</td>
-							<td data-label="Debit" class="num">[[ Hub.money(r.debit) ]]</td>
-							<td data-label="Credit" class="num">[[ Hub.money(r.credit) ]]</td>
-							<td data-label="Balance" class="num">[[ Hub.money(Math.abs(r.balance)) ]]<span v-if="r.balance" class="drcr" :class="r.balance > 0 ? 'dr' : 'cr'">[[ drcr(r.balance) ]]</span></td>
+							<td data-label="Debit" class="num">[[ r.debit ? Hub.money(r.debit) : '' ]]</td>
+							<td data-label="Credit" class="num">[[ r.credit ? Hub.money(r.credit) : '' ]]</td>
+							<td data-label="Balance" class="num"><template v-if="r.balance !== null">[[ Hub.money(Math.abs(r.balance)) ]]<span v-if="r.balance" class="drcr" :class="r.balance > 0 ? 'dr' : 'cr'">[[ drcr(r.balance) ]]</span></template></td>
 						</template>
 					</tr>
 				</tbody>
@@ -221,13 +221,22 @@
 			toRows: function (data) {
 				var LBL = { "Opening": "open", "Total": "tot", "Closing (Opening + Total)": "close" };
 				// Customer statement: a Sales Invoice that only credits the customer is a return, shown as Credit Note (same rule as the PDF)
-				var customer = this.type === "Customer";
+				var customer = this.type === "Customer", vm = this;
 				return data.map(function (r) {
 					var acc = String(r.account || "").replace(/^'+|'+$/g, "");
 					var kind = r.posting_date ? "entry" : LBL[acc];
 					if (!kind) return null;
 					var is_cn = customer && kind === "entry" && r.voucher_type === "Sales Invoice" && flt(r.credit) > 0 && !flt(r.debit);
-					return Object.assign({}, r, { kind: kind, label: acc, is_cn: is_cn, debit: flt(r.debit), credit: flt(r.credit), balance: flt(r.balance) });
+					var row = Object.assign({}, r, { kind: kind, label: acc, is_cn: is_cn, debit: flt(r.debit), credit: flt(r.credit), balance: flt(r.balance) });
+					// Same layout as the PDF: the period total has no balance (its net is only this period's movement),
+					// and the closing row shows the report's closing balance once, on its Dr or Cr side
+					if (kind === "tot") { row.label = "Transaction Total"; row.balance = null; }
+					if (kind === "close") {
+						row.label = "Closing Balance as on " + Hub.date(vm.to);
+						row.debit = row.balance > 0 ? row.balance : 0;
+						row.credit = row.balance < 0 ? -row.balance : 0;
+					}
+					return row;
 				}).filter(Boolean);
 			},
 			choose: function () {
