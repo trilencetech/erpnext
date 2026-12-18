@@ -47,7 +47,7 @@
 		<div class="hub-table-wrap">
 			<table class="hub-table stack fu-t">
 				<thead><tr>
-					<th>Customer</th><th class="num">Outstanding</th><th>Last Payment</th>
+					<th>Customer</th><th class="num">Outstanding</th><th class="num">Due on bills older than [[ days ]] days</th><th>Last Payment</th>
 					<th class="num" title="Age of the oldest unpaid bill">Oldest Bill</th><th>Last Note</th><th class="fu-act-h">Actions</th>
 				</tr></thead>
 				<tbody>
@@ -62,8 +62,9 @@
 								<span v-else-if="r.reminder === 'waiting'" class="fu-pill wait">⏳ Promised [[ Hub.date(r.note.promise) ]]</span>
 							</div>
 						</td>
-						<td data-label="Outstanding" class="num fu-out">[[ Hub.money(r.outstanding) ]]</td>
-						<td data-label="Last Payment"><div v-if="r.last_receipt">[[ Hub.money(r.last_receipt_amount) ]]<span class="small muted"> · [[ Hub.date(r.last_receipt) ]]</span></div><span v-else class="muted">Never</span></td>
+						<td data-label="Outstanding" class="num">[[ Hub.money(r.outstanding) ]]</td>
+						<td :data-label="'Due on bills older than ' + days + ' days'" class="num fu-out">[[ Hub.money(r.overdue) ]]</td>
+						<td data-label="Last Payment"><div v-if="r.last_receipt"><span class="fu-nw">[[ Hub.money(r.last_receipt_amount) ]]</span><span class="small muted fu-nw fu-lpd">[[ Hub.date(r.last_receipt) ]]</span></div><span v-else class="muted">Never</span></td>
 						<td data-label="Oldest bill (days)" class="num"><span class="fu-days" :title="r.oldest ? 'Oldest unpaid bill: ' + Hub.date(r.oldest) : ''">[[ r.oldest_age ]]d</span></td>
 						<td data-label="Last Note"><div class="fu-note-c" v-if="r.note" :title="r.note.text"><b>[[ Hub.date(r.note.when) ]]</b> [[ r.note.text ]]</div><span v-else class="muted">—</span></td>
 						<td data-label="" class="fu-acts">
@@ -73,7 +74,7 @@
 						</td>
 					</tr>
 					<tr v-if="msgFor === r.customer" :key="r.customer + '-msg'" class="fu-logrow">
-						<td colspan="6" data-label="">
+						<td colspan="7" data-label="">
 							<div class="fu-msg">
 								<div class="fu-msg-bar">
 									<label class="fu-msg-type">Message
@@ -100,7 +101,7 @@
 						</td>
 					</tr>
 					<tr v-if="logFor === r.customer" :key="r.customer + '-log'" class="fu-logrow">
-						<td colspan="6" data-label="">
+						<td colspan="7" data-label="">
 							<div class="fu-log">
 								<textarea v-model="logText" rows="2" placeholder="What did they say? e.g. Will pay half on Monday"></textarea>
 								<div class="fu-log-row">

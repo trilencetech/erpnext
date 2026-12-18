@@ -4708,3 +4708,16 @@ table.fu-t {
 	font-weight: 700;
 	color: var(--hub-text) !important;
 }
+
+.hub-table.fu-t th.num {
+	white-space: normal;
+	max-width: 150px;
+}
+
+.fu-nw {
+	white-space: nowrap;
+}
+
+.fu-lpd {
+	display: block;
+}
