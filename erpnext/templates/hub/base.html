@@ -13,7 +13,7 @@
 
 {% block head_include %}
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261218m">
+<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261218o">
 {% block hub_head %}{% endblock %}
 {% endblock %}
 
@@ -53,11 +53,11 @@
 							class="e">🧾</span>Invoices<span class="car"></span></button>
 					<div class="hub-dd-m">
 						<a href="/hub/list?dt=sales-invoice" class="{{ 'on' if active == 'sales-invoice' }}"><span
-								class="e">🧾</span><span>Sales Invoice<small>Bills to customers</small></span></a>
+								class="e">🧾</span><span>Sales Invoice</span></a>
 						<a href="/hub/list?dt=purchase-invoice" class="{{ 'on' if active == 'purchase-invoice' }}"><span
-								class="e">📦</span><span>Purchase Invoice<small>Bills from suppliers</small></span></a>
+								class="e">📦</span><span>Purchase Invoice</span></a>
 						<a href="/hub/list?dt=delivery-note" class="{{ 'on' if active == 'delivery-note' }}"><span
-								class="e">🚚</span><span>Delivery Note<small>Goods sent to customers</small></span></a>
+								class="e">🚚</span><span>Delivery Note</span></a>
 					</div>
 				</div>
 				<div class="hub-dd{{ ' on' if active in ('payment-entry', 'journal-entry') }}">
@@ -65,11 +65,9 @@
 							class="e">💳</span>Payments<span class="car"></span></button>
 					<div class="hub-dd-m">
 						<a href="/hub/list?dt=payment-entry" class="{{ 'on' if active == 'payment-entry' }}"><span
-								class="e">💰</span><span>Payment Entry<small>Receive from customers · pay
-									suppliers</small></span></a>
+								class="e">💰</span><span>Payment Entry</span></a>
 						<a href="/hub/list?dt=journal-entry" class="{{ 'on' if active == 'journal-entry' }}"><span
-								class="e">📒</span><span>Journal Entry<small>TDS, adjustments,
-									transfers</small></span></a>
+								class="e">📒</span><span>Journal Entry</span></a>
 					</div>
 				</div>
 				<div class="hub-dd{{ ' on' if active in ('stock-available', 'stock-total') }}">
@@ -77,10 +75,9 @@
 							class="e">🏬</span>Stock<span class="car"></span></button>
 					<div class="hub-dd-m">
 						<a href="/hub/stock?r=available" class="{{ 'on' if active == 'stock-available' }}"><span
-								class="e">📦</span><span>Available Stock<small>Item ID, weight, supplier, purchase
-									date</small></span></a>
+								class="e">📦</span><span>Available Stock</span></a>
 						<a href="/hub/stock?r=total" class="{{ 'on' if active == 'stock-total' }}"><span
-								class="e">🧮</span><span>Total Stock<small>Total weight per item</small></span></a>
+								class="e">🧮</span><span>Total Stock</span></a>
 					</div>
 				</div>
 				<div class="hub-dd hub-dd-reports{{ ' on' if active in ('r-bs', 'r-pl', 'r-ar', 'r-ap', 'r-sm', 'r-pm', 'r-gl', 'r-gst') }}">
@@ -88,36 +85,39 @@
 							class="e">📊</span>Reports<span class="car"></span></button>
 					<div class="hub-dd-m">
 						<a href="/hub/reports?fs=bs" data-fsx-key="bs" class="{{ 'on' if active == 'r-bs' }}"><span
-								class="e">📘</span><span>Balance Sheet<small>Assets, liabilities, capital</small></span></a>
+								class="e">📘</span><span>Balance Sheet</span></a>
 						<a href="/hub/reports?fs=pl" data-fsx-key="pl" class="{{ 'on' if active == 'r-pl' }}"><span
-								class="e">📗</span><span>Profit &amp; Loss<small>Income and expenses</small></span></a>
+								class="e">📗</span><span>Profit &amp; Loss</span></a>
 						<a href="/hub/reports?account_type=Receivable" data-fsx-key="ar" class="{{ 'on' if active == 'r-ar' }}"><span
-								class="e">👥</span><span>Accounts Receivable<small>What customers owe</small></span></a>
+								class="e">👥</span><span>Accounts Receivable</span></a>
 						<a href="/hub/reports?account_type=Payable" data-fsx-key="ap" class="{{ 'on' if active == 'r-ap' }}"><span
-								class="e">🏭</span><span>Accounts Payable<small>What you owe suppliers</small></span></a>
+								class="e">🏭</span><span>Accounts Payable</span></a>
 						<a href="/hub/reports?report=sales_months" data-fsx-key="sm" class="{{ 'on' if active == 'r-sm' }}"><span
-								class="e">🧾</span><span>Monthly Sales<small>Sales month by month</small></span></a>
+								class="e">🧾</span><span>Monthly Sales</span></a>
 						<a href="/hub/reports?report=purchase_months" data-fsx-key="pm" class="{{ 'on' if active == 'r-pm' }}"><span
-								class="e">📦</span><span>Monthly Purchases<small>Purchases month by month</small></span></a>
+								class="e">📦</span><span>Monthly Purchases</span></a>
 						<a href="/hub/gl" class="{{ 'on' if active == 'r-gl' }}"><span
-								class="e">📒</span><span>General Ledger<small>Customer, supplier or account</small></span></a>
+								class="e">📒</span><span>General Ledger</span></a>
 						<a href="/hub/gst" class="{{ 'on' if active == 'r-gst' }}"><span
-								class="e">🧮</span><span>GST Summary<small>Output, input and net GST</small></span></a>
+								class="e">🧮</span><span>GST Summary</span></a>
 					</div>
 				</div>
-				<div class="hub-dd{{ ' on' if active in ('m-item', 'm-item-group', 'm-customer', 'm-supplier') }}">
+				<div class="hub-dd{{ ' on' if active in ('m-item', 'm-item-group', 'm-customer', 'm-supplier', 'm-account', 'm-company') }}">
 					<button type="button" class="hub-dd-b" aria-haspopup="true" aria-expanded="false"><span
 							class="e">🗃️</span>Masters<span class="car"></span></button>
 					<div class="hub-dd-m right">
 						<a href="/hub/masters?m=item" class="{{ 'on' if active == 'm-item' }}"><span
-								class="e">🏷️</span><span>Item<small>Products, sizes, HSN</small></span></a>
+								class="e">🏷️</span><span>Item</span></a>
 						<a href="/hub/masters?m=item-group" class="{{ 'on' if active == 'm-item-group' }}"><span
-								class="e">🗂️</span><span>Item Group<small>Groups, HSN, customer
-									rates</small></span></a>
+								class="e">🗂️</span><span>Item Group</span></a>
 						<a href="/hub/masters?m=customer" class="{{ 'on' if active == 'm-customer' }}"><span
-								class="e">🧑‍💼</span><span>Customer<small>GSTIN, address, contact</small></span></a>
+								class="e">🧑‍💼</span><span>Customer</span></a>
 						<a href="/hub/masters?m=supplier" class="{{ 'on' if active == 'm-supplier' }}"><span
-								class="e">🏭</span><span>Supplier<small>GSTIN, address, contact</small></span></a>
+								class="e">🏭</span><span>Supplier</span></a>
+						<a href="/hub/masters?m=account" class="{{ 'on' if active == 'm-account' }}"><span
+								class="e">📚</span><span>Account</span></a>
+						<a href="/hub/masters?m=company" class="{{ 'on' if active == 'm-company' }}"><span
+								class="e">🏢</span><span>Company</span></a>
 					</div>
 				</div>
 			</nav>
@@ -160,6 +160,6 @@
 	<!-- csrf_token -->
 	<script>window.HUB_BOOT = {{ hub_boot | json }};</script>
 	<script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
-	<script src="/assets/erpnext/js/hub.js?v=20261218m"></script>
+	<script src="/assets/erpnext/js/hub.js?v=20261218o"></script>
 	{% block hub_script %}{% endblock %}
 	{% endblock %}

@@ -108,6 +108,129 @@
 		</div>
 	</div>
 
+	{% elif m == 'account' %}
+	<!-- ───── Account ───── -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Account · [[ rec.company ]]</span><span class="small muted" v-if="!isNew">Last changed [[ rec.modified ]] by [[ rec.modified_by ]]</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>[[ L('account_name') ]] <span class="req">*</span></label><input v-model="inp.account_name" @input="touch">
+				<div class="hint" v-if="!isNew && renamed">Saving renames the account to <b>[[ newAccountName ]]</b> (ERPNext's Update Account Name / Number)</div></div>
+			<div class="si-f"><label>[[ L('account_number') ]]</label><input v-model.trim="inp.account_number" @input="touch" placeholder="Optional"></div>
+			<div class="si-f"><label>[[ L('parent_account') ]] <span class="req">*</span></label>
+				<hub-combo v-model="inp.parent_account" :options="opts('parent_account', 'root_type')" placeholder="Search group account…" @change="touch"></hub-combo>
+				<div class="hint">Root type comes from the parent: <b>[[ parentRoot || '—' ]]</b></div></div>
+			<div class="si-f"><label>[[ L('account_type') ]]</label>
+				<select v-model="inp.account_type" @change="touch"><option value="">—</option><option v-for="o in sel('account_type')" :key="o" :value="o">[[ o ]]</option></select></div>
+			<div class="si-f" v-if="!inp.is_group"><label>[[ L('account_currency') ]]</label>
+				<hub-combo v-model="inp.account_currency" :options="opts('account_currency')" :placeholder="meta.company_currency || 'INR'" @change="touch"></hub-combo></div>
+			<div class="si-f" v-if="inp.account_type === 'Tax'"><label>[[ L('tax_rate') ]]</label>
+				<input type="text" inputmode="decimal" :value="inp.tax_rate || ''" @input="inp.tax_rate = num($event.target.value); touch()"></div>
+			<div class="si-f"><label>[[ L('balance_must_be') ]]</label>
+				<select v-model="inp.balance_must_be" @change="touch"><option value="">Either</option><option v-for="o in sel('balance_must_be')" :key="o" :value="o">[[ o ]]</option></select></div>
+			<div class="si-f"><label>[[ L('freeze_account') ]]</label>
+				<select v-model="inp.freeze_account" @change="touch"><option v-for="o in sel('freeze_account')" :key="o" :value="o">[[ o ]]</option></select></div>
+		</div>
+		<div class="hub-card-b mf-checks">
+			<label class="si-check"><input type="checkbox" v-model="inp.is_group" :true-value="1" :false-value="0" :disabled="!isNew" @change="touch"> [[ L('is_group') ]] <span class="small muted" v-if="!isNew">(set when created)</span></label>
+			<label class="si-check"><input type="checkbox" v-model="inp.disabled" :true-value="1" :false-value="0" @change="touch"> [[ L('disabled') ]]</label>
+		</div>
+	</div>
+	<div class="hub-grid-2" v-if="!isNew">
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">In the books</span></div>
+			<div class="hub-card-b">
+				<div class="si-tot">
+					<span class="k">Root type</span><span class="v"><span class="mm-root" :class="'rt-' + String(rec.root_type || '').toLowerCase()">[[ rec.root_type || '—' ]]</span></span>
+					<span class="k">Report</span><span class="v">[[ rec.report_type || '—' ]]</span>
+					<template v-if="rec.balance != null"><span class="k">Balance</span><span class="v">[[ Hub.money(Math.abs(rec.balance)) ]] [[ rec.balance >= 0 ? 'Dr' : 'Cr' ]]</span></template>
+					<span class="k">Ledger entries</span><span class="v">[[ rec.gl_entries ]]</span>
+				</div>
+				<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px" v-if="!inp.is_group">
+					<a class="hub-btn" :href="'/hub/gl?type=Account&name=' + encodeURIComponent(name) + '&range=fy'">📒 General Ledger</a>
+				</div>
+			</div>
+		</div>
+		<div class="hub-card" v-if="rec.children && rec.children.length">
+			<div class="hub-card-h"><span class="t">Accounts under this group</span><span class="small muted">[[ rec.children.length ]]</span></div>
+			<div class="hub-card-b" style="display:flex;gap:8px;flex-wrap:wrap">
+				<a v-for="a in rec.children" :key="a.name" class="hub-chip-link" :href="'/hub/master?m=account&name=' + encodeURIComponent(a.name)">[[ a.is_group ? '📁 ' : '' ]][[ a.name ]]</a>
+			</div>
+		</div>
+	</div>
+
+	{% elif m == 'company' %}
+	<!-- ───── Company ───── -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Company Details</span><span class="small muted" v-if="!isNew">[[ rec.accounts ]] accounts · [[ rec.warehouses ]] warehouses · last changed [[ rec.modified ]]</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>[[ L('company_name') ]] <span class="req">*</span></label>
+				<input v-model="inp.company_name" :readonly="!isNew" @input="companyNameTyped">
+				<div class="hint" v-if="!isNew">Renaming is done in ERPNext</div></div>
+			<div class="si-f"><label>[[ L('abbr') ]] <span class="req">*</span></label>
+				<input v-model.trim="inp.abbr" :readonly="!isNew" maxlength="10" style="text-transform:uppercase" @input="abbrTouched = true; touch()">
+				<div class="hint">[[ isNew ? 'Added to every account and warehouse name; cannot be changed later' : 'Set when the company was created' ]]</div></div>
+			<div class="si-f"><label>[[ L('gstin') ]]</label>
+				<input :value="inp.gstin" @input="companyGstin($event.target.value)" maxlength="15" style="text-transform:uppercase;letter-spacing:.5px" placeholder="15-character GSTIN"></div>
+			<div class="si-f"><label>[[ L('gst_category') ]] <span class="req">*</span></label>
+				<select v-model="inp.gst_category" @change="touch"><option v-for="o in sel('gst_category')" :key="o" :value="o">[[ o ]]</option></select></div>
+			<div class="si-f"><label>[[ L('pan') ]]</label><input v-model="inp.pan" @input="touch" style="text-transform:uppercase" placeholder="Taken from the GSTIN if empty"></div>
+			<div class="si-f"><label>[[ L('country') ]] <span class="req">*</span></label>
+				<hub-combo v-model="inp.country" :options="opts('country')" placeholder="India" @change="touch"></hub-combo></div>
+			<div class="si-f"><label>[[ L('default_currency') ]] <span class="req">*</span></label>
+				<hub-combo v-model="inp.default_currency" :options="opts('default_currency')" placeholder="INR" @change="touch"></hub-combo></div>
+			<div class="si-f"><label>[[ L('phone_no') ]]</label><input v-model.trim="inp.phone_no" inputmode="tel" @input="touch"></div>
+			<div class="si-f"><label>[[ L('email') ]]</label><input v-model.trim="inp.email" type="email" @input="touch"></div>
+			<div class="si-f"><label>[[ L('website') ]]</label><input v-model.trim="inp.website" @input="touch"></div>
+			<div class="si-f"><label>[[ L('date_of_establishment') ]]</label><input type="date" v-model="inp.date_of_establishment" @change="touch"></div>
+			<div class="si-f"><label>[[ L('parent_company') ]]</label>
+				<hub-combo v-model="inp.parent_company" :options="opts('parent_company')" placeholder="—" @change="touch"></hub-combo></div>
+			<div class="si-f" style="grid-column: 1 / -1"><label>Tagline / Description</label>
+				<input v-model="descText" @input="touch" placeholder="e.g. Dealer &amp; supply of BOPP, Matt &amp; Thermal lamination films">
+				<div class="hint">Printed under the company name on the envelope</div></div>
+		</div>
+		<div class="hub-card-b mf-checks">
+			<label class="si-check"><input type="checkbox" v-model="inp.is_group" :true-value="1" :false-value="0" @change="touch"> [[ L('is_group') ]]</label>
+		</div>
+	</div>
+
+	<div class="hub-card si-sec" v-if="isNew">
+		<div class="hub-card-h"><span class="t">Chart of Accounts</span><span class="small muted">ERPNext creates the accounts, warehouses and cost centre when the company is saved</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>[[ L('create_chart_of_accounts_based_on') ]]</label>
+				<select v-model="inp.create_chart_of_accounts_based_on" @change="touch"><option>Standard Template</option><option>Existing Company</option></select></div>
+			<div class="si-f" v-if="inp.create_chart_of_accounts_based_on !== 'Existing Company'"><label>[[ L('chart_of_accounts') ]]</label>
+				<select v-model="inp.chart_of_accounts" @change="touch"><option v-for="o in (meta.charts || [])" :key="o" :value="o">[[ o ]]</option></select></div>
+			<div class="si-f" v-else><label>[[ L('existing_company') ]] <span class="req">*</span></label>
+				<hub-combo v-model="inp.existing_company" :options="opts('existing_company')" placeholder="Copy accounts from…" @change="touch"></hub-combo></div>
+			<div class="si-f" v-if="'default_gst_rate' in inp"><label>[[ L('default_gst_rate') ]]</label>
+				<select v-model="inp.default_gst_rate" @change="touch"><option v-for="o in sel('default_gst_rate')" :key="o" :value="o">[[ o ]]%</option></select>
+				<div class="hint">India Compliance creates the GST tax templates at this rate</div></div>
+		</div>
+	</div>
+
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Company Address</span><span class="small muted">[[ rec.address_name ? 'Used on the envelope and print formats' : 'Optional · created with the company' ]]</span>
+			<a class="small" v-if="rec.address_name" :href="'/app/address/' + encodeURIComponent(rec.address_name)" target="_blank">Open in ERPNext ↗</a></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f" style="grid-column: span 2"><label>Address Line 1</label><input v-model="addr.address_line1" @input="touch"></div>
+			<div class="si-f" style="grid-column: span 2"><label>Address Line 2</label><input v-model="addr.address_line2" @input="touch"></div>
+			<div class="si-f"><label>City/Town <span class="req" v-if="addr.address_line1">*</span></label><input v-model="addr.city" @input="touch"></div>
+			<div class="si-f"><label>State</label><hub-combo v-model="addr.state" :options="stateOpts" placeholder="Search state…" @change="touch"></hub-combo></div>
+			<div class="si-f"><label>Postal Code</label><input v-model="addr.pincode" inputmode="numeric" maxlength="6" @input="touch"></div>
+			<div class="si-f"><label>Country</label><hub-combo v-model="addr.country" :options="countryOpts" placeholder="India" @change="touch"></hub-combo></div>
+			<div class="si-f"><label>Phone</label><input v-model.trim="addr.phone" inputmode="tel" @input="touch"></div>
+			<div class="si-f"><label>Email</label><input v-model.trim="addr.email_id" type="email" @input="touch"></div>
+		</div>
+	</div>
+
+	<div class="hub-card si-sec" v-if="!isNew">
+		<div class="hub-card-h"><span class="t">Default Accounts</span><span class="small muted">Used when a document doesn't name its own</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f" v-for="f in defaultFields" :key="f"><label>[[ L(f) ]]</label>
+				<hub-combo v-model="inp[f]" :options="opts(f, 'account_type')" placeholder="—" @change="touch"></hub-combo></div>
+		</div>
+	</div>
+
 	{% else %}
 	<!-- ───── Customer / Supplier ───── -->
 	<div class="hub-card si-sec">
@@ -221,6 +344,10 @@
 			inp: {}, rec: {}, meta: { selects: {}, links: {}, labels: {} },
 			q: { address_line1: "", address_line2: "", city: "", state: "", pincode: "", country: "India", mobile_no: "", email_id: "" },
 			gstinInfo: null, gstinNote: "", hsnOpts: [], dirty: false, saving: false, error: "",
+			addr: {}, abbrTouched: false, descText: "", origDesc: "", origAcc: null,
+			defaultFields: ["default_bank_account", "default_cash_account", "default_receivable_account", "default_payable_account",
+				"default_income_account", "default_expense_account", "round_off_account", "write_off_account", "cost_center",
+				"round_off_cost_center", "payment_terms", "default_letter_head"],
 			savedMsg: qs.get("saved") ? "Saved in ERPNext." : "",
 		},
 		computed: {
@@ -229,7 +356,23 @@
 				var i = this.inp;
 				if (M === "item") return !!(i.item_code && i.item_group && i.stock_uom);
 				if (M === "item-group") return !!i.item_group_name;
+				if (M === "account") return !!(i.account_name && i.parent_account);
+				if (M === "company") return !!(i.company_name && i.abbr && i.country && i.default_currency && i.gst_category
+					&& (!this.addr.address_line1 || this.addr.city)
+					&& (i.create_chart_of_accounts_based_on !== "Existing Company" || i.existing_company || !this.isNew));
 				return !!(i[M + "_name"] && i[M + "_type"] && i.gst_category);
+			},
+			parentRoot: function () {
+				var p = this.inp.parent_account, hit = (this.meta.links.parent_account || []).find(function (r) { return r.name === p; });
+				return hit ? hit.root_type : (this.rec.root_type || "");
+			},
+			renamed: function () {
+				var o = this.origAcc;
+				return !!(o && this.inp.account_name && (this.inp.account_name.trim() !== o.name || (this.inp.account_number || "") !== o.no));
+			},
+			newAccountName: function () {
+				var abbr = String(this.name || "").split(" - ").pop();
+				return (this.inp.account_number ? this.inp.account_number + " - " : "") + (this.inp.account_name || "").trim() + " - " + abbr;
 			},
 			stateOpts: function () { return (this.meta.states || []).map(function (s) { return { value: s }; }); },
 			countryOpts: function () { return (this.meta.countries || []).map(function (s) { return { value: s }; }); },
@@ -294,6 +437,19 @@
 				var q = this.q;
 				["address_line1", "address_line2", "city", "state", "pincode", "country"].forEach(function (k) { q[k] = a[k] || (k === "country" ? "India" : ""); });
 			},
+			// as ERPNext does when the abbreviation is left empty: the first letter of each word
+			companyNameTyped: function () {
+				if (this.isNew && !this.abbrTouched) {
+					this.inp.abbr = (this.inp.company_name || "").split(/\s+/).filter(Boolean).map(function (w) { return w[0]; }).join("").toUpperCase();
+				}
+				this.touch();
+			},
+			companyGstin: function (v) {
+				var g = (v || "").toUpperCase().trim();
+				this.inp.gstin = g;
+				if (g.length === 15 && !this.inp.pan) this.inp.pan = g.slice(2, 12);
+				this.touch();
+			},
 			pincodeTyped: function () {
 				this.touch();
 				var p = this.q.pincode, info = this.gstinInfo;
@@ -310,6 +466,14 @@
 				var vm = this;
 				vm.saving = true; vm.error = "";
 				var payload = Object.assign({ m: M, name: vm.name || null }, vm.inp, CFG.party && vm.isNew ? vm.q : {});
+				if (M === "account") payload.company = vm.rec.company;
+				if (M === "company") {
+					payload.address = vm.addr;
+					payload.address_name = vm.rec.address_name || null;
+					// the description is rich text in ERPNext: only replaced when the tagline was changed here
+					if (vm.descText !== vm.origDesc) payload.company_description = vm.descText ? "<p>" + Hub.esc(vm.descText) + "</p>" : "";
+					else delete payload.company_description;
+				}
 				Hub.post("master_save", { doc: JSON.stringify(payload) }).then(function (r) {
 					location.href = "/hub/master?m=" + encodeURIComponent(M) + "&name=" + encodeURIComponent(r.name) + "&saved=1";
 				}).catch(function (e) { vm.error = e.message; vm.saving = false; window.scrollTo({ top: 0, behavior: "smooth" }); });
@@ -317,13 +481,20 @@
 		},
 		mounted: function () {
 			var vm = this;
-			Promise.all([
-				Hub.call("master_form_data", { m: M }),
-				Hub.call("master_load", { m: M, name: vm.name || null, company: vm.company }),
-			]).then(function (res) {
+			// Account / Company forms offer that company's own accounts, so the record is read first
+			Hub.call("master_load", { m: M, name: vm.name || null, company: vm.company }).then(function (rec) {
+				var co = M === "account" ? rec.company : (M === "company" ? rec.name : null);
+				return Hub.call("master_form_data", { m: M, company: co }).then(function (meta) { return [meta, rec]; });
+			}).then(function (res) {
 				vm.meta = res[0];
 				vm.rec = res[1];
 				vm.inp = res[1].inputs;
+				if (M === "account") vm.origAcc = { name: vm.inp.account_name || "", no: vm.inp.account_number || "" };
+				if (M === "company") {
+					vm.addr = res[1].address || {};
+					vm.descText = vm.addrText(vm.inp.company_description || "").replace(/\n+/g, " ").trim();
+					vm.origDesc = vm.descText;
+				}
 				if (vm.inp.gst_hsn_code) vm.hsnOpts = [{ value: vm.inp.gst_hsn_code }];
 				vm.ready = true;
 				if (vm.savedMsg) history.replaceState(null, "", location.pathname + "?m=" + encodeURIComponent(M) + "&name=" + encodeURIComponent(vm.name));

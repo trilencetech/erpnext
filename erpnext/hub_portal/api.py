@@ -1278,7 +1278,7 @@ def pi_return_load(name):
 	return dict(inputs=inputs, doc=_pi_out(doc))
 
 
-# ── Masters: Item, Item Group, Customer, Supplier ────────────────────────────
+# ── Masters: Item, Item Group, Customer, Supplier, Account, Company ────────────────────────────
 # Like the forms, the Hub sends only what the user typed. ERPNext's own insert()/save() does the
 # rest: naming, validation, India Compliance GSTIN / HSN checks, the quick-entry hooks that create
 # a new party's primary address and contact, and the site's server scripts (item prices from the
@@ -1318,7 +1318,37 @@ MASTERS = {
 		inputs=("supplier_name", "supplier_type", "supplier_group", "gstin", "pan", "gst_category", "tax_category",
 		        "payment_terms", "credit_days", "is_reverse_charge_applicable", "gst_transporter_id", "disabled"),
 	),
+	# Accounts belong to one company: the list and a new account use the company picked in the top bar.
+	# The root type comes from the parent (Account.validate); a new name / number goes through ERPNext's
+	# "Update Account Name / Number" (update_account_number), which renames the account everywhere.
+	"account": dict(
+		doctype="Account", label="Accounts", one="Account", title="account_name", name_field=None, company_scoped=True,
+		group="root_type", group_label="Root Type", disabled="disabled", order="lft asc",
+		fields=["account_name", "account_number", "parent_account", "root_type", "account_type", "is_group",
+		        "account_currency", "disabled"],
+		search=["account_name", "account_number", "parent_account"],
+		inputs=("account_name", "account_number", "parent_account", "is_group", "account_type", "account_currency",
+		        "tax_rate", "freeze_account", "balance_must_be", "disabled"),
+		renamed_by=("account_name", "account_number"), new_only=("is_group",),
+	),
+	# A new company runs ERPNext's own setup (chart of accounts, warehouses, cost centre, departments).
+	"company": dict(
+		doctype="Company", label="Companies", one="Company", title="company_name", name_field="company_name",
+		group="parent_company", group_label="Parent Company", disabled=None, order="company_name asc",
+		fields=["company_name", "abbr", "gstin", "gst_category", "default_currency", "country", "phone_no", "email",
+		        "parent_company", "is_group"],
+		search=["company_name", "abbr", "gstin"],
+		inputs=("company_name", "abbr", "default_currency", "country", "gstin", "pan", "gst_category", "tax_id",
+		        "default_gst_rate", "phone_no", "email", "website", "date_of_establishment", "company_description",
+		        "parent_company", "is_group", "create_chart_of_accounts_based_on", "chart_of_accounts", "existing_company",
+		        "default_bank_account", "default_cash_account", "default_receivable_account", "default_payable_account",
+		        "default_income_account", "default_expense_account", "round_off_account", "write_off_account",
+		        "cost_center", "round_off_cost_center", "payment_terms", "default_letter_head"),
+		new_only=("abbr", "default_gst_rate", "create_chart_of_accounts_based_on", "chart_of_accounts", "existing_company"),
+	),
 }
+# The company's address (what the envelope and print formats show); saved through the Address doctype
+COMPANY_ADDRESS_INPUTS = ("address_line1", "address_line2", "city", "state", "pincode", "country", "phone", "email_id")
 # New Customer / Supplier only: the same quick-entry fields as the desk dialog. India Compliance reads
 # _address_line1 … to create the primary address; ERPNext reads mobile_no / email_id for the contact.
 PARTY_QUICK_INPUTS = ("address_line1", "address_line2", "city", "state", "pincode", "country", "email_id", "mobile_no")
@@ -1355,11 +1385,17 @@ def master_list(m, txt=None, group=None, show="active", start=0, page_length=50,
 		like = f"%{txt.strip()}%"
 		or_filters = {f: ["like", like] for f in ["name"] + c["search"] if f == "name" or meta.has_field(f)}
 
-	base = {}
+	scope = {}
+	if c.get("company_scoped"):
+		if not company or not frappe.db.exists("Company", company):
+			frappe.throw(_("Pick a company in the top bar"))
+		scope = {"company": company}
+	base = dict(scope)
 	counts = {}
 	if c["disabled"]:
 		for r in frappe.get_list(dt, fields=[f"{c['disabled']} as d", "count(name) as n"], or_filters=or_filters,
-		                         filters={c["group"]: group} if group else {}, group_by=c["disabled"], order_by=f"{c['disabled']} asc"):
+		                         filters=dict(scope, **({c["group"]: group} if group else {})), group_by=c["disabled"],
+		                         order_by=f"{c['disabled']} asc"):
 			counts["Disabled" if r.d else "Active"] = r.n
 		if show in ("active", "disabled"):
 			base[c["disabled"]] = 1 if show == "disabled" else 0
@@ -1387,6 +1423,13 @@ def master_list(m, txt=None, group=None, show="active", start=0, page_length=50,
 		                                     order_by="item_group asc")} if rows else {}
 		for r in rows:
 			r.items = n.get(r.name, 0)
+	elif m == "account":
+		bal = _account_balances([r.name for r in rows if not r.is_group])
+		for r in rows:
+			r.balance = bal.get(r.name)
+	elif m == "company":
+		for r in rows:
+			r.accounts = frappe.db.count("Account", {"company": r.name})
 
 	return dict(rows=rows, count=count, start=start, page_length=page_length, groups=groups, counts=counts,
 	            label=c["label"], doctype=dt, can_create=bool(frappe.has_permission(dt, "create")))
@@ -1407,9 +1450,27 @@ def master_load(m, name=None, company=None):
 			doc.stock_uom = frappe.db.get_single_value("Stock Settings", "stock_uom") or "Nos"
 		if c.get("party"):
 			doc.country = "India"
+		if m == "account":
+			if not company or not frappe.db.exists("Company", company):
+				frappe.throw(_("Pick a company in the top bar"))
+			doc.company = company
+			doc.account_currency = frappe.get_cached_value("Company", company, "default_currency")
+		if m == "company":
+			doc.country = doc.country or "India"
+			doc.default_currency = doc.default_currency or "INR"
+			doc.create_chart_of_accounts_based_on = "Standard Template"
+			doc.chart_of_accounts = doc.chart_of_accounts or "Standard"
 
 	inputs = {f: doc.get(f) for f in c["inputs"] if meta.has_field(f)}
 	out = dict(m=m, name=doc.name if name else None, inputs=inputs, doctype=dt, is_new=not name)
+	if m == "account":
+		out["company"] = doc.company
+		out["root_type"] = doc.root_type
+	if m == "company":
+		rows = _address_rows("Company", doc.name) if name else []
+		addr = rows[0] if rows else None
+		out["address_name"] = addr.name if addr else None
+		out["address"] = {f: (addr.get(f) if addr else ("India" if f == "country" else "")) or "" for f in COMPANY_ADDRESS_INPUTS}
 	if not name:
 		return out
 
@@ -1430,6 +1491,19 @@ def master_load(m, name=None, company=None):
 			out["rates"] = frappe.get_list("Item Group Rate Master", fields=["name", "customer_master", "price_master"],
 			                               filters={"item_group_master": doc.name, "docstatus": ["<", 2]},
 			                               order_by="customer_master asc", limit_page_length=500)
+	elif m == "account":
+		out.update(
+			report_type=doc.report_type,
+			children=frappe.get_list("Account", filters={"parent_account": doc.name}, fields=["name", "is_group"],
+			                         order_by="lft asc", limit_page_length=200),
+			balance=_account_balances([doc.name]).get(doc.name) if not doc.is_group else None,
+			gl_entries=frappe.db.count("GL Entry", {"account": doc.name, "is_cancelled": 0}),
+		)
+	elif m == "company":
+		out.update(
+			accounts=frappe.db.count("Account", {"company": doc.name}),
+			warehouses=frappe.db.count("Warehouse", {"company": doc.name}),
+		)
 	elif c.get("party"):
 		out.update(
 			primary_address=doc.get("primary_address") or "", address_name=doc.get(f"{m}_primary_address"),
@@ -1451,12 +1525,20 @@ def master_save(doc):
 	else:
 		d = frappe.new_doc(dt)
 
+	is_new = d.is_new()
+	if not is_new:
+		d.check_permission("write")
 	for f in c["inputs"]:
 		if f not in data or not meta.has_field(f):
 			continue
-		if not d.is_new() and f == c["name_field"]:
-			continue  # the record name changes only through ERPNext's Rename
+		if not is_new and (f == c["name_field"] or f in c.get("renamed_by", ()) or f in c.get("new_only", ())):
+			continue  # the record name changes only through ERPNext's Rename; set-once fields stay as they are
 		d.set(f, data[f])
+	if is_new and c.get("company_scoped"):
+		company = data.get("company")
+		if not company or not frappe.db.exists("Company", company):
+			frappe.throw(_("Pick a company in the top bar"))
+		d.company = company
 
 	if d.is_new() and c.get("party"):
 		q = {f: (data.get(f) or "").strip() for f in PARTY_QUICK_INPUTS}
@@ -1475,18 +1557,84 @@ def master_save(doc):
 			frappe.throw(_("{0} {1} already exists").format(_(dt), frappe.bold(d.name)), frappe.DuplicateEntryError)
 	else:
 		d.save()
-	return dict(name=d.name)
+
+	name = d.name
+	if data.get("m") == "account" and not is_new:
+		# a new name / number: ERPNext's own Update Account Name / Number (renames the record)
+		new_name, new_no = (data.get("account_name") or "").strip(), (data.get("account_number") or "").strip()
+		if new_name and (new_name != d.account_name or new_no != (d.account_number or "")):
+			from erpnext.accounts.doctype.account.account import update_account_number
+
+			name = update_account_number(d.name, new_name, new_no or None) or d.name
+	if data.get("m") == "company" and isinstance(data.get("address"), dict):
+		_save_company_address(d, data["address"], data.get("address_name"))
+	return dict(name=name)
+
+
+def _account_balances(names):
+	"""Balance (debit − credit) of each ledger account from its GL entries, in the account currency."""
+	if not names or not frappe.has_permission("GL Entry", "read"):
+		return {}
+	rows = frappe.get_list("GL Entry", fields=["account", "sum(debit_in_account_currency) - sum(credit_in_account_currency) as bal"],
+	                       filters={"account": ["in", names], "is_cancelled": 0}, group_by="account", order_by="account asc")
+	return {r.account: flt(r.bal, 2) for r in rows}
+
+
+def _save_company_address(company, a, address_name=None):
+	"""Create or update the company's own address (Address with is_your_company_address, linked to the
+	company); India Compliance validates GSTIN / state on save as in the desk."""
+	a = {f: (a.get(f) or "").strip() for f in COMPANY_ADDRESS_INPUTS}
+	if not a["address_line1"]:
+		return
+	if address_name and frappe.db.exists("Address", address_name):
+		addr = frappe.get_doc("Address", address_name)
+		addr.check_permission("write")
+	else:
+		frappe.has_permission("Address", "create", throw=True)
+		addr = frappe.new_doc("Address")
+		addr.address_title = company.name
+		addr.address_type = "Billing"
+		addr.is_your_company_address = 1
+		addr.is_primary_address = 1
+		addr.append("links", {"link_doctype": "Company", "link_name": company.name})
+	addr.update(dict(a, country=a["country"] or "India"))
+	if addr.meta.has_field("gstin") and not addr.get("gstin") and company.get("gstin"):
+		addr.gstin = company.gstin
+	addr.save()
 
 
 @frappe.whitelist()
-def master_form_data(m):
-	"""Choices for the form's select / link fields, read from the doctype's own meta."""
+def master_form_data(m, company=None):
+	"""Choices for the form's select / link fields, read from the doctype's own meta.
+	company: the company whose accounts / cost centres an Account or Company form offers."""
 	c = _mcfg(m)
 	meta = frappe.get_meta(c["doctype"])
 	selects, links = {}, {}
+	if company and not frappe.db.exists("Company", company):
+		company = None
 	for f in c["inputs"]:
 		df = meta.get_field(f)
 		if not df or f in MASTER_SEARCHED_LINKS:
+			continue
+		if df.fieldtype == "Link" and df.options in ("Account", "Cost Center"):
+			if not company:
+				continue
+			if f == "parent_account":
+				links[f] = frappe.get_list("Account", fields=["name", "root_type", "account_type"],
+				                           filters={"company": company, "is_group": 1}, order_by="lft asc", limit_page_length=0)
+			elif df.options == "Account":
+				links[f] = frappe.get_list("Account", fields=["name", "root_type", "account_type"],
+				                           filters={"company": company, "is_group": 0, "disabled": 0}, order_by="lft asc",
+				                           limit_page_length=0)
+			else:
+				links[f] = frappe.get_list("Cost Center", fields=["name"], filters={"company": company, "is_group": 0},
+				                           order_by="lft asc", limit_page_length=0)
+			continue
+		if f == "parent_company":
+			links[f] = frappe.get_list("Company", fields=["name"], filters={"is_group": 1}, order_by="name asc")
+			continue
+		if f == "existing_company":
+			links[f] = frappe.get_list("Company", fields=["name"], order_by="name asc")
 			continue
 		if df.fieldtype == "Select":
 			selects[f] = [o for o in (df.options or "").split("\n") if o]
@@ -1499,6 +1647,15 @@ def master_form_data(m):
 			                           limit_page_length=0)
 	labels = {f: _(meta.get_label(f)) for f in c["inputs"] if meta.has_field(f)}
 	out = dict(selects=selects, links=links, labels=labels)
+	if m == "company":
+		from erpnext.accounts.doctype.account.chart_of_accounts.chart_of_accounts import get_charts_for_country
+		from india_compliance.gst_india.constants import STATE_NUMBERS
+
+		out["charts"] = get_charts_for_country("India", with_standard=True)
+		out["states"] = sorted(STATE_NUMBERS.keys())
+		out["countries"] = frappe.get_all("Country", pluck="name", order_by="name asc")
+	if m == "account" and company:
+		out["company_currency"] = frappe.get_cached_value("Company", company, "default_currency")
 	if c.get("party"):
 		from india_compliance.gst_india.constants import STATE_NUMBERS
 

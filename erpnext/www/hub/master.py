@@ -12,6 +12,6 @@ def get_context(context):
 	name = frappe.form_dict.get("name")
 	portal_context(context, "m-" + m, (name or ("New " + c["one"])))
 	context.m = m
-	context.cfg = dict(label=c["label"], one=c["one"], party=bool(c.get("party")), name_field=c["name_field"],
+	context.cfg = dict(label=c["label"], one=c["one"], party=bool(c.get("party")), company_scoped=bool(c.get("company_scoped")), name_field=c["name_field"],
 	                   title=c["title"])
 	return context

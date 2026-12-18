@@ -5,13 +5,13 @@
 	<div class="hub-head">
 		<div>
 			<div class="hub-title">{{ cfg.label }}</div>
-			<div class="hub-subtitle"><span v-if="res">[[ res.count ]] record[[ res.count === 1 ? '' : 's' ]][[ group ? ' in ' + group : '' ]]</span><span v-else>Loading…</span></div>
+			<div class="hub-subtitle"><span v-if="res">[[ res.count ]] record[[ res.count === 1 ? '' : 's' ]][[ group ? ' in ' + group : '' ]]{% if cfg.company_scoped %} · [[ company ]]{% endif %}</span><span v-else>Loading…</span></div>
 		</div>
 		<a v-if="!res || res.can_create" class="hub-btn primary" href="/hub/master?m={{ m }}">＋ New {{ cfg.one }}</a>
 	</div>
 
 	<div class="hub-controls">
-		<div class="hub-search"><input type="search" v-model="txt" @input="reloadSoon" placeholder="{{ 'Search by name, GSTIN, mobile or email…' if cfg.party else 'Search by name' + (', size or description…' if m == 'item' else '…') }}"></div>
+		<div class="hub-search"><input type="search" v-model="txt" @input="reloadSoon" placeholder="{{ 'Search by name, GSTIN, mobile or email…' if cfg.party else ('Search by name, number or parent…' if m == 'account' else ('Search by name, abbreviation or GSTIN…' if m == 'company' else 'Search by name' + (', size or description…' if m == 'item' else '…'))) }}"></div>
 		{% if cfg.has_disabled %}
 		<div class="hub-presets">
 			<button v-for="s in shows" :key="s.key" :class="{ on: show === s.key }" @click="show = s.key; reload(1)">[[ s.label ]]<span class="mc" v-if="res && countFor(s.key) != null">[[ countFor(s.key) ]]</span></button>
@@ -36,6 +36,10 @@
 				<thead><tr>
 				{% if m == 'item' %}
 					<th>Item</th><th>Item Group</th><th>Size</th><th>MM</th><th>UOM</th><th>HSN</th><th>Stock Item</th><th>Status</th>
+				{% elif m == 'account' %}
+					<th>Account</th><th>Parent Account</th><th>Root Type</th><th>Account Type</th><th>Currency</th><th class="num">Balance</th><th>Status</th>
+				{% elif m == 'company' %}
+					<th>Company</th><th>Abbr</th><th>GSTIN</th><th>Currency</th><th>Contact</th><th class="num">Accounts</th>
 				{% elif m == 'item-group' %}
 					<th>Item Group</th><th>Parent Group</th><th>HSN</th><th class="num">Price Modification</th><th class="num">Items</th>
 				{% else %}
@@ -53,6 +57,21 @@
 						<td data-label="HSN">[[ r.gst_hsn_code || '—' ]]</td>
 						<td data-label="Stock Item">[[ r.is_stock_item ? 'Yes' : 'No' ]]</td>
 						<td data-label="Status"><span class="hub-badge" :class="r.disabled ? 'st-grey' : 'st-green'">[[ r.disabled ? 'Disabled' : 'Active' ]]</span></td>
+					{% elif m == 'account' %}
+						<td class="lead"><a class="doc" :href="url(r)">[[ r.account_number ? r.account_number + ' · ' : '' ]][[ r.account_name ]]</a><span v-if="r.is_group" class="hub-ret" style="background:#e3f4fe;color:#3077a3">GROUP</span><div class="small muted">[[ r.name ]]</div></td>
+						<td data-label="Parent Account">[[ r.parent_account || '—' ]]</td>
+						<td data-label="Root Type"><span class="mm-root" :class="'rt-' + (r.root_type || '').toLowerCase()">[[ r.root_type || '—' ]]</span></td>
+						<td data-label="Account Type">[[ r.account_type || '—' ]]</td>
+						<td data-label="Currency">[[ r.account_currency || '—' ]]</td>
+						<td data-label="Balance" class="num"><b v-if="r.balance != null">[[ Hub.money(Math.abs(r.balance)) ]] <span class="small muted">[[ r.balance >= 0 ? 'Dr' : 'Cr' ]]</span></b><span v-else class="muted">—</span></td>
+						<td data-label="Status"><span class="hub-badge" :class="r.disabled ? 'st-grey' : 'st-green'">[[ r.disabled ? 'Disabled' : 'Active' ]]</span></td>
+					{% elif m == 'company' %}
+						<td class="lead"><a class="doc" :href="url(r)">[[ r.name ]]</a><span v-if="r.is_group" class="hub-ret" style="background:#e3f4fe;color:#3077a3">GROUP</span></td>
+						<td data-label="Abbr"><b>[[ r.abbr ]]</b></td>
+						<td data-label="GSTIN"><div><span class="mm-mono">[[ r.gstin || '—' ]]</span><div class="small muted" v-if="r.gst_category">[[ r.gst_category ]]</div></div></td>
+						<td data-label="Currency">[[ r.default_currency ]]</td>
+						<td data-label="Contact"><div>[[ r.phone_no || '' ]]<div class="small muted" v-if="r.email">[[ r.email ]]</div><span v-if="!r.phone_no && !r.email" class="muted">—</span></div></td>
+						<td data-label="Accounts" class="num"><b>[[ r.accounts ]]</b></td>
 					{% elif m == 'item-group' %}
 						<td class="lead"><a class="doc" :href="url(r)">[[ r.name ]]</a><span v-if="r.is_group" class="hub-ret" style="background:#e3f4fe;color:#3077a3">GROUP</span></td>
 						<td data-label="Parent Group">[[ r.parent_item_group || '—' ]]</td>

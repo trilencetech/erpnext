@@ -14,5 +14,5 @@ def get_context(context):
 		frappe.throw(frappe._("You are not allowed to view {0}").format(frappe._(c["label"])), frappe.PermissionError)
 	context.m = m
 	context.cfg = dict(label=c["label"], one=c["one"], group_label=c["group_label"], has_disabled=bool(c["disabled"]),
-	                   party=bool(c.get("party")))
+	                   party=bool(c.get("party")), company_scoped=bool(c.get("company_scoped")))
 	return context

@@ -4086,3 +4086,19 @@ body {
 		max-width: 130px;
 	}
 }
+/* Masters → Account: root type chips */
+.mm-root {
+	display: inline-block;
+	padding: 2px 10px;
+	border-radius: 999px;
+	font-size: 12.5px;
+	font-weight: 700;
+	background: #e3f4fe;
+	color: #2e6181;
+}
+
+.mm-root.rt-asset { background: #dcf3ff; color: #015C92; }
+.mm-root.rt-liability { background: #ffe4e8; color: #be123c; }
+.mm-root.rt-income { background: #dcf8ec; color: #047857; }
+.mm-root.rt-expense { background: #fdf1d8; color: #a16207; }
+.mm-root.rt-equity { background: #ede9fe; color: #6d28d9; }

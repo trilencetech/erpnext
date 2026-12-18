@@ -85,6 +85,12 @@
 			reports: function (extra) { return "/hub/reports?" + new URLSearchParams(Object.assign({ company: Hub.company() }, extra || {})).toString(); },
 		},
 
+		esc: function (v) {
+			return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+				return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+			});
+		},
+
 		debounce: function (fn, ms) {
 			var t;
 			return function () {
