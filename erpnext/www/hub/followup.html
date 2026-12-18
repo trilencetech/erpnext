@@ -47,7 +47,7 @@
 		<div class="hub-table-wrap">
 			<table class="hub-table stack fu-t">
 				<thead><tr>
-					<th>Customer</th><th class="num">Outstanding</th><th>Bills older than [[ days ]] days</th><th>Last Payment</th>
+					<th>Customer</th><th class="num">Outstanding</th><th>Due on bills older than [[ days ]] days</th><th>Last Payment</th>
 					<th class="num" title="Age of the oldest unpaid bill">Oldest Bill</th><th>Last Note</th><th class="fu-act-h">Actions</th>
 				</tr></thead>
 				<tbody>
@@ -63,7 +63,7 @@
 							</div>
 						</td>
 						<td data-label="Outstanding" class="num fu-out">[[ Hub.money(r.outstanding) ]]</td>
-						<td :data-label="'Bills older than ' + days + ' days'"><div><b>[[ r.bills ]]</b> · [[ Hub.money(r.overdue) ]]<span class="small muted" v-if="r.oldest"><br>oldest [[ Hub.date(r.oldest) ]]</span></div></td>
+						<td :data-label="'Due on bills older than ' + days + ' days'"><div><b>[[ Hub.money(r.overdue) ]]</b><span class="small muted" v-if="r.oldest"><br>oldest [[ Hub.date(r.oldest) ]]</span></div></td>
 						<td data-label="Last Payment"><div v-if="r.last_receipt">[[ Hub.money(r.last_receipt_amount) ]]<span class="small muted"> · [[ Hub.date(r.last_receipt) ]]</span></div><span v-else class="muted">Never</span></td>
 						<td data-label="Oldest bill (days)" class="num"><span class="fu-days">[[ r.oldest_age ]]d</span></td>
 						<td data-label="Last Note"><div class="fu-note-c" v-if="r.note" :title="r.note.text"><b>[[ Hub.date(r.note.when) ]]</b> [[ r.note.text ]]</div><span v-else class="muted">—</span></td>
