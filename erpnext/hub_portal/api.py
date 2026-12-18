@@ -1276,3 +1276,300 @@ def pi_return_load(name):
 	inputs["items"] = [dict(item_code=r.item_code, qty=r.qty, rate=r.rate, description=r.description, uom=r.uom,
 	                        links={f: r.get(f) for f in PI_LINK_FIELDS}) for r in doc.items]
 	return dict(inputs=inputs, doc=_pi_out(doc))
+
+
+# ── Masters: Item, Item Group, Customer, Supplier ────────────────────────────
+# Like the forms, the Hub sends only what the user typed. ERPNext's own insert()/save() does the
+# rest: naming, validation, India Compliance GSTIN / HSN checks, the quick-entry hooks that create
+# a new party's primary address and contact, and the site's server scripts (item prices from the
+# group rate, customer address link, group rate change).
+
+MASTERS = {
+	"item": dict(
+		doctype="Item", label="Items", one="Item", title="item_name", name_field="item_code",
+		group="item_group", group_label="Item Group", disabled="disabled", order="item_name asc",
+		fields=["item_name", "item_group", "size", "mm", "stock_uom", "gst_hsn_code", "is_stock_item", "disabled"],
+		search=["item_name", "size", "description"],
+		inputs=("item_code", "item_name", "item_group", "stock_uom", "gst_hsn_code", "size", "mm", "description",
+		        "is_stock_item", "is_sales_item", "is_purchase_item", "disabled"),
+	),
+	"item-group": dict(
+		doctype="Item Group", label="Item Groups", one="Item Group", title="item_group_name", name_field="item_group_name",
+		group="parent_item_group", group_label="Parent Group", disabled=None, order="lft asc",
+		fields=["item_group_name", "parent_item_group", "is_group", "gst_hsn_code", "price"],
+		search=["item_group_name"],
+		inputs=("item_group_name", "parent_item_group", "is_group", "gst_hsn_code", "price"),
+	),
+	"customer": dict(
+		doctype="Customer", label="Customers", one="Customer", title="customer_name", name_field=None, party=True,
+		group="customer_group", group_label="Customer Group", disabled="disabled", order="customer_name asc",
+		fields=["customer_name", "customer_group", "customer_type", "gstin", "gst_category", "mobile_no", "email_id",
+		        "primary_address", "disabled"],
+		search=["customer_name", "gstin", "mobile_no", "email_id"],
+		inputs=("customer_name", "customer_type", "customer_group", "territory", "gstin", "pan", "gst_category",
+		        "tax_category", "payment_terms", "credit_days", "disabled"),
+	),
+	"supplier": dict(
+		doctype="Supplier", label="Suppliers", one="Supplier", title="supplier_name", name_field=None, party=True,
+		group="supplier_group", group_label="Supplier Group", disabled="disabled", order="supplier_name asc",
+		fields=["supplier_name", "supplier_group", "supplier_type", "gstin", "gst_category", "mobile_no", "email_id",
+		        "primary_address", "disabled"],
+		search=["supplier_name", "gstin", "mobile_no", "email_id"],
+		inputs=("supplier_name", "supplier_type", "supplier_group", "gstin", "pan", "gst_category", "tax_category",
+		        "payment_terms", "credit_days", "is_reverse_charge_applicable", "gst_transporter_id", "disabled"),
+	),
+}
+# New Customer / Supplier only: the same quick-entry fields as the desk dialog. India Compliance reads
+# _address_line1 … to create the primary address; ERPNext reads mobile_no / email_id for the contact.
+PARTY_QUICK_INPUTS = ("address_line1", "address_line2", "city", "state", "pincode", "country", "email_id", "mobile_no")
+# Links whose option lists are too long to send to the browser (searched on the server instead)
+MASTER_SEARCHED_LINKS = ("gst_hsn_code",)
+
+
+def _mcfg(m):
+	if m not in MASTERS:
+		frappe.throw(_("Unknown master"))
+	return MASTERS[m]
+
+
+def _party_outstanding(m, company, names):
+	"""Outstanding of submitted invoices per party for the company (what the party still owes / is owed)."""
+	dt, party = ("Sales Invoice", "customer") if m == "customer" else ("Purchase Invoice", "supplier")
+	if not company or not names or not frappe.has_permission(dt, "read"):
+		return {}
+	rows = frappe.get_list(dt, fields=[f"{party} as party", "sum(outstanding_amount) as amt", "count(name) as n"],
+	                       filters={"company": company, "docstatus": 1, party: ["in", names]},
+	                       group_by=party, order_by=f"{party} asc")
+	return {r.party: dict(outstanding=flt(r.amt, 2), invoices=r.n) for r in rows}
+
+
+@frappe.whitelist()
+def master_list(m, txt=None, group=None, show="active", start=0, page_length=50, company=None):
+	c = _mcfg(m)
+	dt, meta = c["doctype"], frappe.get_meta(c["doctype"])
+	page_length = max(1, min(int(page_length), 200))
+	start = max(0, int(start))
+
+	or_filters = None
+	if txt:
+		like = f"%{txt.strip()}%"
+		or_filters = {f: ["like", like] for f in ["name"] + c["search"] if f == "name" or meta.has_field(f)}
+
+	base = {}
+	counts = {}
+	if c["disabled"]:
+		for r in frappe.get_list(dt, fields=[f"{c['disabled']} as d", "count(name) as n"], or_filters=or_filters,
+		                         filters={c["group"]: group} if group else {}, group_by=c["disabled"], order_by=f"{c['disabled']} asc"):
+			counts["Disabled" if r.d else "Active"] = r.n
+		if show in ("active", "disabled"):
+			base[c["disabled"]] = 1 if show == "disabled" else 0
+
+	# Group chips keep their numbers whatever group is picked
+	groups = [dict(name=r.g, n=r.n) for r in frappe.get_list(
+		dt, fields=[f"{c['group']} as g", "count(name) as n"], filters=base, or_filters=or_filters,
+		group_by=c["group"], order_by="n desc") if r.g]
+
+	filters = dict(base)
+	if group:
+		filters[c["group"]] = group
+	fields = ["name"] + [f for f in c["fields"] if meta.has_field(f)]
+	rows = frappe.get_list(dt, fields=fields, filters=filters, or_filters=or_filters, order_by=c["order"],
+	                       limit_start=start, limit_page_length=page_length)
+	count = frappe.get_list(dt, fields=["count(name) as n"], filters=filters, or_filters=or_filters)[0].n
+
+	if c.get("party"):
+		out = _party_outstanding(m, company, [r.name for r in rows])
+		for r in rows:
+			r.update(out.get(r.name) or dict(outstanding=0, invoices=0))
+	elif m == "item-group":
+		n = {r.g: r.n for r in frappe.get_list("Item", fields=["item_group as g", "count(name) as n"],
+		                                     filters={"item_group": ["in", [r.name for r in rows]]}, group_by="item_group",
+		                                     order_by="item_group asc")} if rows else {}
+		for r in rows:
+			r.items = n.get(r.name, 0)
+
+	return dict(rows=rows, count=count, start=start, page_length=page_length, groups=groups, counts=counts,
+	            label=c["label"], doctype=dt, can_create=bool(frappe.has_permission(dt, "create")))
+
+
+@frappe.whitelist()
+def master_load(m, name=None, company=None):
+	"""Field values for the Hub form. A new record starts from frappe.new_doc, so ERPNext's defaults apply."""
+	c = _mcfg(m)
+	dt, meta = c["doctype"], frappe.get_meta(c["doctype"])
+	if name:
+		doc = frappe.get_doc(dt, name)
+		doc.check_permission("read")
+	else:
+		frappe.has_permission(dt, "create", throw=True)
+		doc = frappe.new_doc(dt)
+		if m == "item" and not doc.stock_uom:
+			doc.stock_uom = frappe.db.get_single_value("Stock Settings", "stock_uom") or "Nos"
+		if c.get("party"):
+			doc.country = "India"
+
+	inputs = {f: doc.get(f) for f in c["inputs"] if meta.has_field(f)}
+	out = dict(m=m, name=doc.name if name else None, inputs=inputs, doctype=dt, is_new=not name)
+	if not name:
+		return out
+
+	out.update(
+		title=doc.get(c["title"]) or doc.name, creation=str(doc.creation)[:16], modified=str(doc.modified)[:16],
+		modified_by=frappe.utils.get_fullname(doc.modified_by),
+		can_write=bool(frappe.has_permission(dt, "write", doc=doc)),
+		desk_url=f"/app/{frappe.scrub(dt).replace('_', '-')}/{quote(doc.name, safe='')}",
+	)
+	if m == "item":
+		out["prices"] = frappe.get_list(
+			"Item Price", fields=["price_list", "customer", "supplier", "uom", "price_list_rate", "valid_from"],
+			filters={"item_code": doc.name}, order_by="price_list asc, customer asc", limit_page_length=200)
+	elif m == "item-group":
+		out["items"] = frappe.db.count("Item", {"item_group": doc.name})
+		out["children"] = frappe.get_list("Item Group", filters={"parent_item_group": doc.name}, pluck="name", order_by="lft asc")
+		if frappe.db.exists("DocType", "Item Group Rate Master") and frappe.has_permission("Item Group Rate Master", "read"):
+			out["rates"] = frappe.get_list("Item Group Rate Master", fields=["name", "customer_master", "price_master"],
+			                               filters={"item_group_master": doc.name, "docstatus": ["<", 2]},
+			                               order_by="customer_master asc", limit_page_length=500)
+	elif c.get("party"):
+		out.update(
+			primary_address=doc.get("primary_address") or "", address_name=doc.get(f"{m}_primary_address"),
+			contact_name=doc.get(f"{m}_primary_contact"), mobile_no=doc.get("mobile_no"), email_id=doc.get("email_id"),
+			addresses=frappe.get_all("Dynamic Link", filters={"link_doctype": dt, "link_name": doc.name, "parenttype": "Address"},
+			                         pluck="parent"),
+			balance=_party_outstanding(m, company, [doc.name]).get(doc.name) or dict(outstanding=0, invoices=0),
+		)
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def master_save(doc):
+	data = frappe.parse_json(doc)
+	c = _mcfg(data.get("m"))
+	dt, meta = c["doctype"], frappe.get_meta(c["doctype"])
+	if data.get("name"):
+		d = frappe.get_doc(dt, data["name"])
+	else:
+		d = frappe.new_doc(dt)
+
+	for f in c["inputs"]:
+		if f not in data or not meta.has_field(f):
+			continue
+		if not d.is_new() and f == c["name_field"]:
+			continue  # the record name changes only through ERPNext's Rename
+		d.set(f, data[f])
+
+	if d.is_new() and c.get("party"):
+		q = {f: (data.get(f) or "").strip() for f in PARTY_QUICK_INPUTS}
+		if q["address_line1"]:
+			d.update(dict(_address_line1=q["address_line1"], address_line2=q["address_line2"], city=q["city"],
+			              state=q["state"], pincode=q["pincode"], country=q["country"] or "India",
+			              is_primary_address=1, is_shipping_address=1))
+		d.update(dict(email_id=q["email_id"], mobile_no=q["mobile_no"]))
+	if d.is_new() and data.get("m") == "item" and not d.item_name:
+		d.item_name = d.item_code  # as the desk Item form does
+
+	if d.is_new():
+		try:
+			d.insert()
+		except frappe.DuplicateEntryError:
+			frappe.throw(_("{0} {1} already exists").format(_(dt), frappe.bold(d.name)), frappe.DuplicateEntryError)
+	else:
+		d.save()
+	return dict(name=d.name)
+
+
+@frappe.whitelist()
+def master_form_data(m):
+	"""Choices for the form's select / link fields, read from the doctype's own meta."""
+	c = _mcfg(m)
+	meta = frappe.get_meta(c["doctype"])
+	selects, links = {}, {}
+	for f in c["inputs"]:
+		df = meta.get_field(f)
+		if not df or f in MASTER_SEARCHED_LINKS:
+			continue
+		if df.fieldtype == "Select":
+			selects[f] = [o for o in (df.options or "").split("\n") if o]
+		elif df.fieldtype == "Link":
+			extra = {"Item Group": ["parent_item_group", "is_group", "gst_hsn_code"], "UOM": []}.get(df.options, [])
+			flt_ = {"enabled": 1} if frappe.get_meta(df.options).has_field("enabled") else {}
+			if df.options == "Item Group" and f == "parent_item_group":
+				flt_ = {"is_group": 1}
+			links[f] = frappe.get_list(df.options, fields=["name"] + extra, filters=flt_, order_by="name asc",
+			                           limit_page_length=0)
+	labels = {f: _(meta.get_label(f)) for f in c["inputs"] if meta.has_field(f)}
+	out = dict(selects=selects, links=links, labels=labels)
+	if c.get("party"):
+		from india_compliance.gst_india.constants import STATE_NUMBERS
+
+		out["states"] = sorted(STATE_NUMBERS.keys())
+		out["countries"] = frappe.get_all("Country", pluck="name", order_by="name asc")
+		try:
+			from india_compliance.gst_india.utils import is_autofill_party_info_enabled
+
+			out["gstin_autofill"] = bool(is_autofill_party_info_enabled()) and not frappe.get_cached_value(
+				"GST Settings", None, "sandbox_mode")
+		except Exception:
+			out["gstin_autofill"] = False
+	return out
+
+
+# ── Stock reports (the reports' own execute(), run by Frappe's report runner) ─
+
+STOCK_REPORTS = {
+	"available": dict(report="Available Stock Filtered View", label="Available Stock",
+	                  hint="Stock by Item ID, with the supplier and purchase date"),
+	"total": dict(report="Total Stock View", label="Total Stock", hint="Total stock per item"),
+}
+
+
+# ── Envelope (customer / supplier address label) ─────────────────────────────
+
+def _address_rows(link_doctype, link_name):
+	rows = frappe.get_list(
+		"Address",
+		filters=[["Dynamic Link", "link_doctype", "=", link_doctype], ["Dynamic Link", "link_name", "=", link_name],
+		         ["disabled", "=", 0]],
+		fields=["name", "address_type", "address_line1", "address_line2", "city", "state", "pincode", "country", "phone",
+		        "email_id", "is_primary_address", "is_shipping_address"],
+		order_by="`tabAddress`.is_primary_address desc, `tabAddress`.modified desc", limit_page_length=50)
+	return rows
+
+
+@frappe.whitelist()
+def envelope_data(m, name, company):
+	"""Recipient (party name, its addresses and phone numbers) and sender (company) for printing an envelope."""
+	if m not in ("customer", "supplier"):
+		frappe.throw(_("Envelopes can be printed for customers and suppliers"))
+	_check_company(company)
+	dt = MASTERS[m]["doctype"]
+	party = frappe.get_doc(dt, name)
+	party.check_permission("read")
+
+	mobiles = [party.get("mobile_no")] if party.get("mobile_no") else []
+	contact = party.get(f"{m}_primary_contact")
+	if contact and frappe.has_permission("Contact", "read"):
+		c = frappe.db.get_value("Contact", contact, ["mobile_no", "phone"], as_dict=True) or {}
+		mobiles += [c.get("mobile_no"), c.get("phone")]
+	mobiles = list(dict.fromkeys(p for p in mobiles if p))
+
+	# The party's primary address, even when it is not linked back to the party (older records)
+	primary = party.get(f"{m}_primary_address")
+	addresses = _address_rows(dt, party.name)
+	if primary and primary not in [a.name for a in addresses] and frappe.db.exists("Address", primary):
+		addresses.insert(0, frappe.db.get_value("Address", primary, [
+			"name", "address_type", "address_line1", "address_line2", "city", "state", "pincode", "country", "phone",
+			"email_id", "is_primary_address", "is_shipping_address"], as_dict=True))
+
+	comp = frappe.get_cached_doc("Company", company)
+	caddr = _address_rows("Company", company)
+	ca = next((a for a in caddr if a.is_primary_address), caddr[0] if caddr else None)
+	tagline = frappe.utils.strip_html(comp.get("company_description") or "").strip()
+	return dict(
+		recipient=dict(name=party.get(MASTERS[m]["title"]) or party.name, mobiles=mobiles,
+		               primary=primary, addresses=addresses),
+		sender=dict(company=comp.name, abbr=comp.abbr, tagline=tagline,
+		            logo=comp.get("company_logo") or comp.get("logo_for_printing"),
+		            address=ca, phone=comp.get("phone_no") or (ca and ca.phone) or "",
+		            email=comp.get("email") or (ca and ca.email_id) or ""),
+	)

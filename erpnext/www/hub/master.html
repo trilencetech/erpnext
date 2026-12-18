@@ -1,0 +1,335 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_content %}
+<div id="mf" v-cloak>
+	<a class="hub-back" href="/hub/masters?m={{ m }}">← {{ cfg.label }}</a>
+	<div v-if="loadErr" class="hub-card hub-empty"><div class="big">🔒</div>[[ loadErr ]]</div>
+	<div v-else-if="!ready" class="hub-card hub-loading">Loading…</div>
+	<template v-else>
+	<div class="si-bar">
+		<div class="ttl">
+			<b>[[ isNew ? 'New {{ cfg.one }}' : (rec.title || name) ]]</b>
+			<span v-if="isNew" class="si-chip">Not Saved</span>
+			<span v-else-if="dirty" class="si-chip">Not Saved</span>
+			<span v-else class="si-chip" style="background:#d9f5e8;color:#047857">Saved</span>
+			<span v-if="!isNew && inp.disabled" class="hub-badge st-grey">Disabled</span>
+		</div>
+		<div class="acts">
+			{% if cfg.party %}<a v-if="!isNew" class="hub-btn" :href="'/hub/envelope?m={{ m }}&name=' + encodeURIComponent(name)">✉️ Envelope</a>{% endif %}
+			<a v-if="!isNew" class="hub-btn" :href="rec.desk_url" target="_blank">🖥️ Open in ERPNext</a>
+			<button v-if="isNew || rec.can_write" class="hub-btn primary" @click="save" :disabled="saving || !canSave">💾 [[ saving ? 'Saving…' : 'Save' ]]</button>
+		</div>
+	</div>
+
+	<div v-if="error" class="si-msg err">⚠️ [[ error ]]</div>
+	<div v-if="savedMsg" class="si-msg ok">✅ [[ savedMsg ]]</div>
+
+	{% if m == 'item' %}
+	<!-- ───── Item ───── -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Item Details</span><span class="small muted" v-if="!isNew">Last changed [[ rec.modified ]] by [[ rec.modified_by ]]</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>[[ L('item_code') ]] <span class="req">*</span></label>
+				<input v-model.trim="inp.item_code" :readonly="!isNew" @input="touch">
+				<div class="hint" v-if="!isNew">Renaming is done in ERPNext</div></div>
+			<div class="si-f"><label>[[ L('item_name') ]]</label><input v-model="inp.item_name" @input="touch" :placeholder="inp.item_code || 'Same as Item Code'"></div>
+			<div class="si-f"><label>[[ L('item_group') ]] <span class="req">*</span></label>
+				<hub-combo v-model="inp.item_group" :options="opts('item_group', 'parent_item_group')" placeholder="Search item group…" @change="groupPicked"></hub-combo></div>
+			<div class="si-f"><label>[[ L('stock_uom') ]] <span class="req">*</span></label>
+				<hub-combo v-model="inp.stock_uom" :options="opts('stock_uom')" placeholder="Search UOM…" @change="touch"></hub-combo></div>
+			<div class="si-f"><label>[[ L('gst_hsn_code') ]]</label>
+				<hub-combo v-model="inp.gst_hsn_code" :options="hsnOpts" :search="hsnSearch" placeholder="Type HSN code or description…" @change="touch"></hub-combo>
+				<div class="hint">Required for sales items (India Compliance)</div></div>
+			<div class="si-f"><label>[[ L('size') ]]</label><input v-model="inp.size" @input="sizeChanged" inputmode="decimal"></div>
+			<div class="si-f"><label>[[ L('mm') ]]</label><input v-model="inp.mm" @input="touch"><div class="hint">Filled from Size × 25.4, as in ERPNext</div></div>
+			<div class="si-f" style="grid-column: span 2"><label>[[ L('description') ]]</label><input v-model="inp.description" @input="touch" placeholder="Leave empty to use the item name"></div>
+		</div>
+		<div class="hub-card-b mf-checks">
+			<label class="si-check"><input type="checkbox" v-model="inp.is_stock_item" :true-value="1" :false-value="0" @change="touch"> [[ L('is_stock_item') ]]</label>
+			<label class="si-check"><input type="checkbox" v-model="inp.is_sales_item" :true-value="1" :false-value="0" @change="touch"> [[ L('is_sales_item') ]]</label>
+			<label class="si-check"><input type="checkbox" v-model="inp.is_purchase_item" :true-value="1" :false-value="0" @change="touch"> [[ L('is_purchase_item') ]]</label>
+			<label class="si-check"><input type="checkbox" v-model="inp.disabled" :true-value="1" :false-value="0" @change="touch"> [[ L('disabled') ]]</label>
+		</div>
+	</div>
+	<div class="hub-card si-sec" v-if="!isNew">
+		<div class="hub-card-h"><span class="t">Item Prices</span>
+			<a class="hub-btn" :href="'/hub/stock?r=total&item_name=' + encodeURIComponent(inp.item_name || name)">🏬 View Stock</a></div>
+		<div class="hub-card-b">
+			<div v-if="!rec.prices.length" class="muted" style="text-align:center;padding:12px">No item prices yet. Prices for customers are added from the item group's customer rates when the item is saved.</div>
+			<div class="hub-table-wrap" v-else>
+				<table class="si-t" style="min-width:560px">
+					<thead><tr><th>Price List</th><th>Customer / Supplier</th><th>UOM</th><th class="num">Rate</th><th>Valid From</th></tr></thead>
+					<tbody><tr v-for="(p, i) in rec.prices" :key="i">
+						<td>[[ p.price_list ]]</td><td>[[ p.customer || p.supplier || 'Everyone' ]]</td><td>[[ p.uom || '—' ]]</td>
+						<td class="num ro">[[ Hub.money(p.price_list_rate) ]]</td><td>[[ Hub.date(p.valid_from) || '—' ]]</td></tr></tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+
+	{% elif m == 'item-group' %}
+	<!-- ───── Item Group ───── -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">Item Group</span><span class="small muted" v-if="!isNew">[[ rec.items ]] item[[ rec.items === 1 ? '' : 's' ]] · last changed [[ rec.modified ]]</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>[[ L('item_group_name') ]] <span class="req">*</span></label>
+				<input v-model.trim="inp.item_group_name" :readonly="!isNew" @input="touch">
+				<div class="hint" v-if="!isNew">Renaming is done in ERPNext</div></div>
+			<div class="si-f"><label>[[ L('parent_item_group') ]]</label>
+				<hub-combo v-model="inp.parent_item_group" :options="opts('parent_item_group')" placeholder="All Item Groups" @change="touch"></hub-combo></div>
+			<div class="si-f"><label>[[ L('gst_hsn_code') ]]</label>
+				<hub-combo v-model="inp.gst_hsn_code" :options="hsnOpts" :search="hsnSearch" placeholder="Type HSN code or description…" @change="touch"></hub-combo>
+				<div class="hint">New items in this group get this HSN</div></div>
+			<div class="si-f"><label>[[ L('price') ]]</label>
+				<input type="text" inputmode="decimal" :value="inp.price || ''" @input="inp.price = num($event.target.value); touch()">
+				<div class="hint">Added to every customer rate of this group <b>each time the group is saved</b></div></div>
+			<div class="si-f"><label class="si-check"><input type="checkbox" v-model="inp.is_group" :true-value="1" :false-value="0" @change="touch"> [[ L('is_group') ]]</label></div>
+		</div>
+	</div>
+	<div class="si-msg warn" v-if="rateWarning">⚠️ [[ rateWarning ]]</div>
+	<div class="hub-card si-sec" v-if="!isNew && rec.rates">
+		<div class="hub-card-h"><span class="t">Customer Rates (Item Group Rate Master)</span><span class="small muted">[[ rec.rates.length ]] customer[[ rec.rates.length === 1 ? '' : 's' ]]</span></div>
+		<div class="hub-card-b">
+			<div v-if="!rec.rates.length" class="muted" style="text-align:center;padding:12px">No customer rates for this group.</div>
+			<div class="hub-table-wrap" v-else>
+				<table class="si-t" style="min-width:420px">
+					<thead><tr><th>Customer</th><th class="num">Rate</th><th class="num" v-if="inp.price">After next save</th></tr></thead>
+					<tbody><tr v-for="r in rec.rates" :key="r.name">
+						<td>[[ r.customer_master ]]</td><td class="num ro">[[ Hub.money(r.price_master) ]]</td>
+						<td class="num" v-if="inp.price" style="color:#92400e;font-weight:800">[[ Hub.money(r.price_master + (inp.price || 0)) ]]</td></tr></tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+	<div class="hub-card si-sec" v-if="!isNew && rec.children && rec.children.length">
+		<div class="hub-card-h"><span class="t">Sub-groups</span></div>
+		<div class="hub-card-b" style="display:flex;gap:8px;flex-wrap:wrap">
+			<a v-for="g in rec.children" :key="g" class="hub-chip-link" :href="'/hub/master?m=item-group&name=' + encodeURIComponent(g)">[[ g ]]</a>
+		</div>
+	</div>
+
+	{% else %}
+	<!-- ───── Customer / Supplier ───── -->
+	<div class="hub-card si-sec">
+		<div class="hub-card-h"><span class="t">{{ cfg.one }} Details</span><span class="small muted" v-if="!isNew">Last changed [[ rec.modified ]] by [[ rec.modified_by ]]</span></div>
+		<div class="hub-card-b si-grid">
+			<div class="si-f"><label>[[ L('gstin') ]]</label>
+				<input :value="inp.gstin" @input="gstinTyped($event.target.value)" maxlength="15" style="text-transform:uppercase;letter-spacing:.5px" placeholder="15-character GSTIN">
+				<div class="hint" v-if="gstinNote">[[ gstinNote ]]</div>
+				<div class="hint" v-else-if="isNew && meta.gstin_autofill">Enter the GSTIN to fill name, category and address</div></div>
+			<div class="si-f"><label>[[ L('{{ m }}_name') ]] <span class="req">*</span></label><input v-model="inp.{{ m }}_name" @input="touch"></div>
+			<div class="si-f"><label>[[ L('{{ m }}_type') ]] <span class="req">*</span></label>
+				<select v-model="inp.{{ m }}_type" @change="touch"><option v-for="o in sel('{{ m }}_type')" :key="o" :value="o">[[ o ]]</option></select></div>
+			<div class="si-f"><label>[[ L('{{ m }}_group') ]]</label>
+				<hub-combo v-model="inp.{{ m }}_group" :options="opts('{{ m }}_group')" placeholder="Search group…" @change="touch"></hub-combo></div>
+			<div class="si-f"><label>[[ L('gst_category') ]] <span class="req">*</span></label>
+				<select v-model="inp.gst_category" @change="touch"><option v-for="o in sel('gst_category')" :key="o" :value="o">[[ o ]]</option></select>
+				<div class="hint">Set from the GSTIN by India Compliance when saved</div></div>
+			<div class="si-f"><label>[[ L('pan') ]]</label><input v-model="inp.pan" @input="touch" style="text-transform:uppercase" placeholder="Taken from the GSTIN if empty"></div>
+			{% if m == 'customer' %}
+			<div class="si-f"><label>[[ L('territory') ]]</label>
+				<hub-combo v-model="inp.territory" :options="opts('territory')" placeholder="Search territory…" @change="touch"></hub-combo></div>
+			{% endif %}
+			<div class="si-f"><label>[[ L('tax_category') ]]</label>
+				<hub-combo v-model="inp.tax_category" :options="opts('tax_category')" placeholder="—" @change="touch"></hub-combo></div>
+			<div class="si-f"><label>[[ L('payment_terms') ]]</label>
+				<hub-combo v-model="inp.payment_terms" :options="opts('payment_terms')" placeholder="—" @change="touch"></hub-combo></div>
+			<div class="si-f" v-if="'credit_days' in inp"><label>[[ L('credit_days') ]]</label>
+				<input type="text" inputmode="numeric" :value="inp.credit_days || ''" @input="inp.credit_days = parseInt($event.target.value, 10) || 0; touch()"></div>
+			{% if m == 'supplier' %}
+			<div class="si-f"><label>[[ L('gst_transporter_id') ]]</label><input v-model="inp.gst_transporter_id" @input="touch"></div>
+			{% endif %}
+		</div>
+		<div class="hub-card-b mf-checks">
+			{% if m == 'supplier' %}<label class="si-check"><input type="checkbox" v-model="inp.is_reverse_charge_applicable" :true-value="1" :false-value="0" @change="touch"> [[ L('is_reverse_charge_applicable') ]]</label>{% endif %}
+			<label class="si-check"><input type="checkbox" v-model="inp.disabled" :true-value="1" :false-value="0" @change="touch"> [[ L('disabled') ]]</label>
+		</div>
+	</div>
+
+	<!-- new party: same quick-entry fields as the desk dialog -->
+	<div class="hub-grid-2" v-if="isNew">
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">Primary Address</span><span class="small muted">Optional · created with the {{ cfg.one | lower }}</span></div>
+			<div class="hub-card-b si-grid mf-2">
+				<div class="si-f" style="grid-column: span 2"><label>Address Line 1</label><input v-model="q.address_line1" @input="touch"></div>
+				<div class="si-f" style="grid-column: span 2"><label>Address Line 2</label><input v-model="q.address_line2" @input="touch"></div>
+				<div class="si-f"><label>City/Town <span class="req" v-if="q.address_line1">*</span></label><input v-model="q.city" @input="touch"></div>
+				<div class="si-f"><label>State</label><hub-combo v-model="q.state" :options="stateOpts" placeholder="Search state…" @change="touch"></hub-combo></div>
+				<div class="si-f"><label>Postal Code</label><input v-model="q.pincode" inputmode="numeric" maxlength="6" @input="pincodeTyped"></div>
+				<div class="si-f"><label>Country <span class="req" v-if="q.address_line1">*</span></label><hub-combo v-model="q.country" :options="countryOpts" placeholder="India" @change="touch"></hub-combo></div>
+			</div>
+		</div>
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">Primary Contact</span><span class="small muted">Optional</span></div>
+			<div class="hub-card-b si-grid mf-2">
+				<div class="si-f" style="grid-column: span 2"><label>Mobile Number</label><input v-model.trim="q.mobile_no" inputmode="tel" @input="touch"></div>
+				<div class="si-f" style="grid-column: span 2"><label>Email ID</label><input v-model.trim="q.email_id" type="email" @input="touch"></div>
+			</div>
+		</div>
+	</div>
+
+	<!-- existing party: what ERPNext holds -->
+	<div class="hub-grid-2" v-else>
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">Address &amp; Contact</span>
+				<a class="small" v-if="rec.address_name" :href="'/app/address/' + encodeURIComponent(rec.address_name)" target="_blank">Edit address in ERPNext ↗</a></div>
+			<div class="hub-card-b">
+				<div class="mf-addr" v-if="rec.primary_address">[[ addrText(rec.primary_address) ]]</div>
+				<div class="muted" v-else>No primary address. <a :href="rec.desk_url" target="_blank">Add one in ERPNext ↗</a></div>
+				<div class="mf-kv" v-if="rec.mobile_no || rec.email_id">
+					<span v-if="rec.mobile_no">📱 [[ rec.mobile_no ]]</span><span v-if="rec.email_id">✉️ [[ rec.email_id ]]</span>
+				</div>
+				<div class="small muted" v-if="rec.addresses.length > 1" style="margin-top:8px">[[ rec.addresses.length ]] addresses linked</div>
+			</div>
+		</div>
+		<div class="hub-card">
+			<div class="hub-card-h"><span class="t">Account with [[ company ]]</span></div>
+			<div class="hub-card-b">
+				<div class="si-tot">
+					<span class="k">Outstanding</span><span class="v" :style="rec.balance.outstanding ? 'color:#be123c' : ''">[[ Hub.money(rec.balance.outstanding) ]]</span>
+					<span class="k">Submitted invoices</span><span class="v">[[ rec.balance.invoices ]]</span>
+				</div>
+				<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+					{% if m == 'customer' %}
+					<a class="hub-btn" :href="Hub.url.list('sales-invoice', { q: name, range: 'all' })">🧾 Sales Invoices</a>
+					<a class="hub-btn" :href="Hub.url.list('delivery-note', { q: name, range: 'all' })">🚚 Delivery Notes</a>
+					<a class="hub-btn" :href="'/hub/new-invoice?customer=' + encodeURIComponent(name)">＋ New Invoice</a>
+					{% else %}
+					<a class="hub-btn" :href="Hub.url.list('purchase-invoice', { q: name, range: 'all' })">📦 Purchase Invoices</a>
+					{% endif %}
+					<a class="hub-btn" :href="Hub.url.list('payment-entry', { q: name, range: 'all' })">💰 Payments</a>
+				</div>
+			</div>
+		</div>
+	</div>
+	{% endif %}
+	</template>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+(function () {
+	var M = {{ m | json }}, CFG = {{ cfg | json }};
+	var qs = new URLSearchParams(location.search);
+	var PARTY_TYPE = { F: "Partnership", C: "Company" };   // India Compliance quick entry: 6th GSTIN character
+	new Vue({
+		el: "#mf",
+		delimiters: ["[[", "]]"],
+		data: {
+			Hub: Hub, m: M, company: Hub.company(), name: qs.get("name") || "", ready: false, loadErr: "",
+			inp: {}, rec: {}, meta: { selects: {}, links: {}, labels: {} },
+			q: { address_line1: "", address_line2: "", city: "", state: "", pincode: "", country: "India", mobile_no: "", email_id: "" },
+			gstinInfo: null, gstinNote: "", hsnOpts: [], dirty: false, saving: false, error: "",
+			savedMsg: qs.get("saved") ? "Saved in ERPNext." : "",
+		},
+		computed: {
+			isNew: function () { return !this.name; },
+			canSave: function () {
+				var i = this.inp;
+				if (M === "item") return !!(i.item_code && i.item_group && i.stock_uom);
+				if (M === "item-group") return !!i.item_group_name;
+				return !!(i[M + "_name"] && i[M + "_type"] && i.gst_category);
+			},
+			stateOpts: function () { return (this.meta.states || []).map(function (s) { return { value: s }; }); },
+			countryOpts: function () { return (this.meta.countries || []).map(function (s) { return { value: s }; }); },
+			rateWarning: function () {
+				if (M !== "item-group" || this.isNew || !this.inp.price || !(this.rec.rates || []).length) return "";
+				return "Saving this group adds " + Hub.money(this.inp.price) + " to each of its " + this.rec.rates.length
+					+ " customer rate" + (this.rec.rates.length === 1 ? "" : "s") + " (your Item Group server script). Set Price Modification to 0 to save without changing rates.";
+			},
+		},
+		methods: {
+			L: function (f) { return this.meta.labels[f] || f; },
+			addrText: function (a) {
+				return String(a || "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\n{2,}/g, "\n").trim();
+			},
+			sel: function (f) { return this.meta.selects[f] || []; },
+			opts: function (f, subField) {
+				return (this.meta.links[f] || []).map(function (r) { return { value: r.name, sub: subField ? r[subField] : "" }; });
+			},
+			num: function (v) { return v === "" || v == null ? null : parseFloat(String(v).replace(",", ".")); },
+			touch: function () { this.dirty = true; this.savedMsg = ""; },
+			// Frappe's own link search (same results as the desk link field)
+			hsnSearch: function (txt) {
+				return Hub.call("frappe.desk.search.search_link", { doctype: "GST HSN Code", txt: txt || "", page_length: 30 }).then(function (r) {
+					return (r || []).map(function (o) { return { value: o.value, label: (o.description || "").replace(/<[^>]+>/g, "").slice(0, 90) }; });
+				});
+			},
+			// Client script "Item_Size_MM": mm = size × 25.4
+			sizeChanged: function () {
+				var s = parseFloat(this.inp.size);
+				if (this.inp.size && !isNaN(s)) this.inp.mm = String(Math.round(s * 25.4 * 100) / 100);
+				this.touch();
+			},
+			// India Compliance item quick entry: HSN from the item group
+			groupPicked: function (g) {
+				var hit = (this.meta.links.item_group || []).find(function (r) { return r.name === g; });
+				if (hit && hit.gst_hsn_code && !this.inp.gst_hsn_code) {
+					this.inp.gst_hsn_code = hit.gst_hsn_code;
+					this.hsnOpts = [{ value: hit.gst_hsn_code }];
+				}
+				this.touch();
+			},
+			gstinTyped: function (v) {
+				var vm = this, g = (v || "").toUpperCase().trim();
+				vm.inp.gstin = g; vm.touch(); vm.gstinNote = "";
+				if (!vm.isNew || g.length !== 15) return;
+				vm.inp[M + "_type"] = PARTY_TYPE[g[5]] || "Individual";
+				if (!vm.meta.gstin_autofill) return;
+				vm.gstinNote = "Fetching details for this GSTIN…";
+				Hub.call("india_compliance.gst_india.utils.gstin_info.get_gstin_info", { gstin: g, throw_error: 0, doc: { doctype: CFG.one } })
+					.then(function (info) {
+						if (vm.inp.gstin !== g) return;
+						if (!info || !info.gstin) { vm.gstinNote = "No details found for this GSTIN; fill them in below."; return; }
+						vm.gstinInfo = info;
+						if (info.business_name) vm.inp[M + "_name"] = info.business_name;
+						if (info.gst_category) vm.inp.gst_category = info.gst_category;
+						if (info.permanent_address) vm.fillAddress(info.permanent_address);
+						vm.gstinNote = "Status: " + (info.status || "—") + (info.all_addresses && info.all_addresses.length > 1
+							? " · " + info.all_addresses.length + " addresses on GST — change the Postal Code to pick another" : "");
+					}, function () { vm.gstinNote = "Could not fetch details for this GSTIN."; });
+			},
+			fillAddress: function (a) {
+				var q = this.q;
+				["address_line1", "address_line2", "city", "state", "pincode", "country"].forEach(function (k) { q[k] = a[k] || (k === "country" ? "India" : ""); });
+			},
+			pincodeTyped: function () {
+				this.touch();
+				var p = this.q.pincode, info = this.gstinInfo;
+				if (!info || !info.all_addresses || String(p).length !== 6) return;
+				var a = info.all_addresses.find(function (x) { return String(x.pincode) === String(p); });
+				if (a) this.fillAddress(a);
+			},
+			save: function () {
+				var vm = this;
+				if (!vm.rateWarning) return vm.doSave();
+				Hub.confirm({ title: "Change customer rates?", ok: "Save & update rates", message: vm.rateWarning }).then(function (yes) { if (yes) vm.doSave(); });
+			},
+			doSave: function () {
+				var vm = this;
+				vm.saving = true; vm.error = "";
+				var payload = Object.assign({ m: M, name: vm.name || null }, vm.inp, CFG.party && vm.isNew ? vm.q : {});
+				Hub.post("master_save", { doc: JSON.stringify(payload) }).then(function (r) {
+					location.href = "/hub/master?m=" + encodeURIComponent(M) + "&name=" + encodeURIComponent(r.name) + "&saved=1";
+				}).catch(function (e) { vm.error = e.message; vm.saving = false; window.scrollTo({ top: 0, behavior: "smooth" }); });
+			},
+		},
+		mounted: function () {
+			var vm = this;
+			Promise.all([
+				Hub.call("master_form_data", { m: M }),
+				Hub.call("master_load", { m: M, name: vm.name || null, company: vm.company }),
+			]).then(function (res) {
+				vm.meta = res[0];
+				vm.rec = res[1];
+				vm.inp = res[1].inputs;
+				if (vm.inp.gst_hsn_code) vm.hsnOpts = [{ value: vm.inp.gst_hsn_code }];
+				vm.ready = true;
+				if (vm.savedMsg) history.replaceState(null, "", location.pathname + "?m=" + encodeURIComponent(M) + "&name=" + encodeURIComponent(vm.name));
+			}, function () { vm.loadErr = "This record could not be opened. It may not exist, or you may not have permission."; });
+		},
+	});
+})();
+</script>
+{% endblock %}

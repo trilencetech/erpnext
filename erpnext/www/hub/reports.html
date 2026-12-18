@@ -60,6 +60,8 @@
 	fsx.extra_nav = [
 		{ icon: "📒", label: "General Ledger", href: "/hub/gl" },
 		{ icon: "🧮", label: "GST Summary", href: "/hub/gst" },
+		{ icon: "📦", label: "Available Stock", href: "/hub/stock?r=available" },
+		{ icon: "🏬", label: "Total Stock", href: "/hub/stock?r=total" },
 	];
 	fsx.voucher_url = function (voucher_type, voucher_no) {
 		if (HUB_DOCS[voucher_type]) return Hub.url.doc(HUB_DOCS[voucher_type], voucher_no);

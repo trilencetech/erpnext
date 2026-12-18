@@ -1,0 +1,181 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_content %}
+<div id="sr" v-cloak>
+	<div class="hub-head">
+		<div>
+			<div class="hub-title">{{ cfg.label }}</div>
+			<div class="hub-subtitle">{{ cfg.hint }} · [[ company ]]</div>
+		</div>
+		<div style="display:flex;gap:8px;flex-wrap:wrap">
+			<a class="hub-btn" href="/hub/stock?r={{ 'total' if r == 'available' else 'available' }}">{{ '🧮 Total Stock' if r == 'available' else '📦 Available Stock' }}</a>
+			<button class="hub-btn" @click="csv" :disabled="!rows.length">⬇ Export CSV</button>
+			<button class="hub-btn primary" @click="print" :disabled="!rows.length">🖨️ Print / PDF</button>
+		</div>
+	</div>
+
+	<!-- same filters as the ERPNext report -->
+	<div class="hub-card si-sec sr-filters">
+		<div class="hub-card-b si-grid sr-grid">
+			<div class="si-f"><label>Item Name</label><input type="search" v-model="f.item_name" @input="runSoon" placeholder="e.g. BOPP"></div>
+			<div class="si-f"><label>Size</label><input type="search" v-model="f.size" @input="runSoon" placeholder="e.g. 24"></div>
+			<div class="si-f"><label>Weight</label><input type="search" v-model="f.qty" @input="runSoon" inputmode="decimal" placeholder="starts with…"></div>
+			<div class="si-f sr-clear"><button class="hub-btn" @click="clear" :disabled="!f.item_name && !f.size && !f.qty">✕ Clear</button></div>
+		</div>
+	</div>
+
+	<div class="hub-strip" v-if="res">
+		<div class="it"><div class="k">{{ 'Item IDs' if r == 'available' else 'Items' }} in stock</div><div class="v">[[ rows.length ]]</div></div>
+		<div class="it"><div class="k">Total Weight / Units</div><div class="v">[[ qtyFmt(totalQty) ]]</div></div>
+		<div class="it"><div class="k">{{ 'Different items' if r == 'available' else 'Sizes' }}</div><div class="v">[[ distinct ]]</div></div>
+	</div>
+
+	<div class="hub-card">
+		<div v-if="error" class="si-msg err" style="margin:16px">⚠️ [[ error ]]</div>
+		<div v-if="!res && !error" class="hub-loading">Loading…</div>
+		<div v-else-if="res && !rows.length" class="hub-empty"><div class="big">📭</div>No stock matches these filters.</div>
+		<template v-else-if="res">
+		<div class="hub-table-wrap" :style="loading ? 'opacity:.55' : ''">
+			<table class="hub-table sr-t">
+				<thead><tr>
+					<th class="sr-n">#</th>
+					<th v-for="c in cols" :key="c.fieldname" :class="{ num: isNum(c), sorted: sortBy === c.fieldname }" @click="sort(c.fieldname)">
+						[[ c.label ]] <span class="sr-sort">[[ sortBy === c.fieldname ? (sortDir > 0 ? '▲' : '▼') : '' ]]</span></th>
+				</tr></thead>
+				<tbody>
+					<tr v-for="(row, i) in shown" :key="i">
+						<td class="sr-n">[[ i + 1 ]]</td>
+						<td v-for="c in cols" :key="c.fieldname" :data-label="c.label" :class="{ num: isNum(c) }">
+							<b v-if="c.fieldname === 'actual_qty'">[[ qtyFmt(row[c.fieldname]) ]]</b>
+							<span v-else-if="c.fieldname === 'posting_date'">[[ Hub.date(row[c.fieldname]) ]]</span>
+							<span v-else-if="c.fieldname === 'item_id'" class="mm-mono">[[ row[c.fieldname] || '—' ]]</span>
+							<span v-else>[[ row[c.fieldname] == null || row[c.fieldname] === '' ? '—' : row[c.fieldname] ]]</span>
+						</td>
+					</tr>
+				</tbody>
+				<tfoot><tr>
+					<td></td>
+					<td v-for="(c, j) in cols" :key="c.fieldname" :class="{ num: isNum(c) }">
+						<b v-if="c.fieldname === 'actual_qty'">[[ qtyFmt(totalQty) ]]</b><b v-else-if="j === 0">Total</b></td>
+				</tr></tfoot>
+			</table>
+		</div>
+		<div class="hub-pager" v-if="sorted.length > limit">
+			<div class="info">Showing [[ limit ]] of [[ sorted.length ]]</div>
+			<div class="nav"><button class="hub-btn" @click="limit += 200">Show 200 more</button><button class="hub-btn" @click="limit = sorted.length">Show all</button></div>
+		</div>
+		</template>
+	</div>
+	<div class="small muted" style="margin-top:10px">Figures come from the ERPNext report “[[ reportName ]]” — the same query as in ERPNext.</div>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+(function () {
+	var R = {{ r | json }}, CFG = {{ cfg | json }}, seq = 0;
+	var qs = new URLSearchParams(location.search);
+	new Vue({
+		el: "#sr",
+		delimiters: ["[[", "]]"],
+		data: {
+			Hub: Hub, company: Hub.company(), reportName: CFG.report, res: null, loading: false, error: "",
+			f: { item_name: qs.get("item_name") || "", size: qs.get("size") || "", qty: qs.get("qty") || "" },
+			sortBy: "", sortDir: 1, limit: 200,
+		},
+		computed: {
+			cols: function () { return (this.res && this.res.columns) || []; },
+			rows: function () { return (this.res && this.res.result || []).filter(function (r) { return r && !Array.isArray(r); }); },
+			sorted: function () {
+				var k = this.sortBy, d = this.sortDir, list = this.rows.slice();
+				if (!k) return list;
+				return list.sort(function (a, b) {
+					var x = a[k], y = b[k];
+					if (typeof x === "number" || typeof y === "number") return ((x || 0) - (y || 0)) * d;
+					return String(x || "").localeCompare(String(y || ""), undefined, { numeric: true }) * d;
+				});
+			},
+			shown: function () { return this.sorted.slice(0, this.limit); },
+			totalQty: function () { return this.rows.reduce(function (s, r) { return s + (parseFloat(r.actual_qty) || 0); }, 0); },
+			distinct: function () {
+				var key = R === "available" ? "item_name" : "size", seen = {};
+				this.rows.forEach(function (r) { seen[r[key] || ""] = 1; });
+				return Object.keys(seen).length;
+			},
+		},
+		methods: {
+			isNum: function (c) { return ["Float", "Int", "Currency"].indexOf(c.fieldtype) > -1; },
+			qtyFmt: function (v) { return (parseFloat(v) || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 }); },
+			sync: function () {
+				var p = new URLSearchParams({ r: R });
+				["item_name", "size", "qty"].forEach(function (k) { if (this.f[k]) p.set(k, this.f[k]); }, this);
+				history.replaceState(null, "", "/hub/stock?" + p.toString());
+			},
+			// Frappe's report runner: permission check + the report's own execute(filters)
+			run: function () {
+				var vm = this, my = ++seq;
+				vm.sync(); vm.loading = true;
+				var filters = { company: vm.company };
+				["item_name", "size", "qty"].forEach(function (k) { if (vm.f[k].trim()) filters[k] = vm.f[k].trim(); });
+				Hub.call("frappe.desk.query_report.run", { report_name: CFG.report, filters: JSON.stringify(filters) }).then(function (r) {
+					if (my !== seq) return;
+					vm.res = r; vm.loading = false; vm.error = ""; vm.limit = 200;
+				}, function () { if (my === seq) { vm.loading = false; vm.error = "The report could not be run. You may not have permission for stock reports."; } });
+			},
+			runSoon: Hub.debounce(function () { this.run(); }, 400),
+			clear: function () { this.f = { item_name: "", size: "", qty: "" }; this.run(); },
+			sort: function (k) { if (this.sortBy === k) this.sortDir = -this.sortDir; else { this.sortBy = k; this.sortDir = 1; } },
+			cell: function (row, c) {
+				var v = row[c.fieldname];
+				if (c.fieldname === "posting_date") return Hub.date(v);
+				return v == null ? "" : v;
+			},
+			csv: function () {
+				var vm = this, esc = function (v) { v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+				var lines = [vm.cols.map(function (c) { return esc(c.label); }).join(",")];
+				vm.sorted.forEach(function (row) { lines.push(vm.cols.map(function (c) { return esc(vm.cell(row, c)); }).join(",")); });
+				var a = document.createElement("a");
+				a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv" }));
+				a.download = CFG.label.replace(/ /g, "_") + "_" + Hub.today() + ".csv";
+				a.click();
+			},
+			// Light printable page in the Hub report style, opened in a new tab
+			print: function () {
+				var vm = this, e = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; }); };
+				var f = [];
+				if (vm.f.item_name) f.push("Item: " + vm.f.item_name);
+				if (vm.f.size) f.push("Size: " + vm.f.size);
+				if (vm.f.qty) f.push("Weight: " + vm.f.qty + "…");
+				var head = "<tr><th>#</th>" + vm.cols.map(function (c) { return "<th" + (vm.isNum(c) ? ' class="n"' : "") + ">" + e(c.label) + "</th>"; }).join("") + "</tr>";
+				var body = vm.sorted.map(function (row, i) {
+					return "<tr><td>" + (i + 1) + "</td>" + vm.cols.map(function (c) {
+						var v = c.fieldname === "actual_qty" ? vm.qtyFmt(row.actual_qty) : vm.cell(row, c);
+						return "<td" + (vm.isNum(c) ? ' class="n"' : "") + ">" + e(v) + "</td>";
+					}).join("") + "</tr>";
+				}).join("");
+				var foot = "<tr class='t'><td></td>" + vm.cols.map(function (c, j) {
+					return "<td" + (vm.isNum(c) ? ' class="n"' : "") + ">" + (c.fieldname === "actual_qty" ? vm.qtyFmt(vm.totalQty) : (j === 0 ? "Total" : "")) + "</td>";
+				}).join("") + "</tr>";
+				var html = "<!doctype html><html><head><meta charset='utf-8'><title>" + e(CFG.label) + " — " + e(vm.company) + "</title><style>"
+					+ "*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1e3a4f;margin:24px;font-size:13px}"
+					+ ".h{background:linear-gradient(135deg,#BCE6FF,#e8f6ff);border:1px solid #88CDF6;border-radius:14px;padding:16px 20px;margin-bottom:14px}"
+					+ ".h h1{margin:0;font-size:22px;color:#015C92}.h div{color:#2D82B5;margin-top:4px;font-weight:600}"
+					+ ".cards{display:flex;gap:12px;margin-bottom:14px}.c{flex:1;background:#eef8ff;border:1px solid #BCE6FF;border-radius:12px;padding:10px 14px}"
+					+ ".c b{display:block;font-size:18px;color:#015C92}.c span{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#2D82B5;font-weight:700}"
+					+ "table{width:100%;border-collapse:collapse}th{background:#BCE6FF;color:#015C92;text-align:left;padding:8px;font-size:12px;text-transform:uppercase}"
+					+ "td{padding:7px 8px;border-bottom:1px solid #dcefff}tr:nth-child(even) td{background:#f3faff}.n{text-align:right}"
+					+ "tr.t td{background:#e3f4fe!important;font-weight:800;border-top:2px solid #88CDF6}.btn{position:fixed;top:16px;right:16px;background:#2D82B5;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}"
+					+ "@media print{.btn{display:none}body{margin:10mm}}</style></head><body>"
+					+ "<button class='btn' onclick='window.print()'>🖨️ Print / Save as PDF</button>"
+					+ "<div class='h'><h1>" + e(CFG.label) + "</h1><div>" + e(vm.company) + " · as on " + Hub.date(Hub.today()) + (f.length ? " · " + e(f.join(" · ")) : "") + "</div></div>"
+					+ "<div class='cards'><div class='c'><span>Rows</span><b>" + vm.rows.length + "</b></div><div class='c'><span>Total Weight / Units</span><b>" + vm.qtyFmt(vm.totalQty) + "</b></div></div>"
+					+ "<table><thead>" + head + "</thead><tbody>" + body + "</tbody><tfoot>" + foot + "</tfoot></table></body></html>";
+				var w = window.open(URL.createObjectURL(new Blob([html], { type: "text/html" })), "_blank");
+				if (!w) vm.error = "Allow pop-ups for this site to open the printable page.";
+			},
+		},
+		mounted: function () { this.run(); },
+	});
+})();
+</script>
+{% endblock %}

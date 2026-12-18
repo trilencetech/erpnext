@@ -310,7 +310,11 @@
 		},
 		mounted: function () {
 			var vm = this;
-			if (!vm.editName && !vm.retAgainst) return vm.loadMeta();
+			if (!vm.editName && !vm.retAgainst) {
+				// "＋ New Invoice" from a customer page: pick that customer the normal way
+				var preCustomer = new URLSearchParams(location.search).get("customer");
+				return vm.loadMeta().then(function () { if (preCustomer) { vm.custText = preCustomer; vm.pickCustomer(); } });
+			}
 			// Editing a draft, or a new Credit Note mapped by ERPNext from the original invoice
 			Hub.call(vm.editName ? "si_load" : "si_return_load", { name: vm.editName || vm.retAgainst }).then(function (r) {
 				var x = r.inputs, inp = vm.inp;

@@ -1,0 +1,266 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_head %}
+<style>
+	.ev-wrap { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 18px; align-items: start; }
+	.ev-side .hub-card { margin-bottom: 16px; }
+	.ev-side .si-f { margin-bottom: 12px; }
+	.ev-side textarea { width: 100%; border: 1.5px solid #c7e6fa; background: var(--hub-card); border-radius: 11px; padding: 9px 12px;
+		font: 600 14px/1.45 inherit; color: var(--hub-ink); resize: vertical; }
+	.ev-side textarea:focus { outline: none; border-color: var(--hub-primary); box-shadow: 0 0 0 3px rgba(78, 172, 230, .16); }
+	.ev-sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+	.ev-sizes button { border: 1.5px solid #c7e6fa; background: var(--hub-card); border-radius: 10px; padding: 8px 6px; font: 700 13px inherit;
+		color: #2e6181; cursor: pointer; }
+	.ev-sizes button.on { background: var(--hub-grad); color: #fff; border-color: transparent; }
+	.ev-sizes button small { display: block; font-weight: 600; font-size: 11px; opacity: .8; }
+	.ev-stage { position: sticky; top: 90px; }
+	.ev-desk { background: repeating-linear-gradient(45deg, #dff1fd, #dff1fd 12px, #e9f6fe 12px, #e9f6fe 24px); border-radius: 16px;
+		border: 1px solid var(--hub-line); padding: 26px; }
+	.ev-scale { position: relative; }
+	.ev-scale .envp { position: absolute; left: 0; top: 0; transform-origin: top left; box-shadow: 0 10px 30px rgba(1, 92, 146, .18); }
+	.ev-note { font-size: 12.5px; color: var(--hub-sub); margin-top: 10px; line-height: 1.5; }
+	@media (max-width: 1024px) { .ev-wrap { grid-template-columns: 1fr; } .ev-stage { position: static; order: -1; } }
+</style>
+{% endblock %}
+
+{% block hub_content %}
+<div id="ev" v-cloak>
+	<a class="hub-back" :href="'/hub/master?m={{ m }}&name=' + encodeURIComponent(name)">← [[ name ]]</a>
+	<div v-if="loadErr" class="hub-card hub-empty"><div class="big">🔒</div>[[ loadErr ]]</div>
+	<div v-else-if="!d" class="hub-card hub-loading">Loading…</div>
+	<template v-else>
+	<div class="si-bar">
+		<div class="ttl"><b>✉️ Envelope</b><span class="small muted">[[ d.recipient.name ]] · from [[ company ]]</span></div>
+		<div class="acts">
+			<button class="hub-btn" @click="resetAll">↺ Reset</button>
+			<button class="hub-btn primary" @click="print">🖨️ Print Envelope</button>
+		</div>
+	</div>
+
+	<div class="ev-wrap">
+		<div class="ev-side">
+			<div class="hub-card">
+				<div class="hub-card-h"><span class="t">Envelope Size</span></div>
+				<div class="hub-card-b">
+					<div class="ev-sizes">
+						<button v-for="s in sizes" :key="s.key" :class="{ on: size === s.key }" @click="setSize(s.key)">[[ s.label ]]<small>[[ s.sub ]]</small></button>
+					</div>
+					<label class="si-check" style="margin-top:14px"><input type="checkbox" v-model="band" @change="keep"> Print company band (name, tagline, address)</label>
+					<div class="ev-note" v-if="!band">Only the “TO” address prints — for envelopes with your company already printed on them.</div>
+					<label class="si-check" style="margin-top:8px"><input type="checkbox" v-model="upper" @change="keep"> Recipient in CAPITAL letters</label>
+				</div>
+			</div>
+
+			<div class="hub-card">
+				<div class="hub-card-h"><span class="t">To</span></div>
+				<div class="hub-card-b">
+					<div class="si-f" v-if="d.recipient.addresses.length > 1"><label>Address</label>
+						<select v-model="addrName" @change="fillTo">
+							<option v-for="a in d.recipient.addresses" :key="a.name" :value="a.name">[[ a.name ]][[ a.address_type ? ' · ' + a.address_type : '' ]]</option>
+						</select></div>
+					<div class="si-f"><label>Name</label><input v-model="to.name"></div>
+					<div class="si-f"><label>Address lines</label><textarea rows="4" v-model="to.lines"></textarea></div>
+					<div class="si-grid mf-2" style="gap:0 12px">
+						<div class="si-f"><label>Phone</label><input v-model="to.phone"></div>
+						<div class="si-f"><label>Mobile</label><input v-model="to.mobile"></div>
+					</div>
+					<div class="ev-note" v-if="!d.recipient.addresses.length">⚠️ No address saved for this [[ partyLabel.toLowerCase() ]] in ERPNext — type it above, or add one in ERPNext.</div>
+				</div>
+			</div>
+
+			<div class="hub-card" v-if="band">
+				<div class="hub-card-h"><span class="t">From ([[ company ]])</span><button class="hub-btn" style="padding:5px 10px;font-size:12.5px" @click="resetSender">↺ ERPNext</button></div>
+				<div class="hub-card-b">
+					<div class="si-grid" style="grid-template-columns:90px 1fr;gap:0 12px">
+						<div class="si-f"><label>Logo text</label><input v-model="from.mono" maxlength="3" @input="keep"></div>
+						<div class="si-f"><label>Company name</label><input v-model="from.company" @input="keep"></div>
+					</div>
+					<div class="si-f"><label>Tagline</label><input v-model="from.tagline" @input="keep" placeholder="e.g. Dealer &amp; supply of BOPP, Matt &amp; Thermal lamination films"></div>
+					<div class="si-f"><label>Address</label><textarea rows="2" v-model="from.address" @input="keep"></textarea></div>
+					<div class="si-grid mf-2" style="gap:0 12px">
+						<div class="si-f"><label>Phone</label><input v-model="from.phone" @input="keep"></div>
+						<div class="si-f"><label>E-mail</label><input v-model="from.email" @input="keep"></div>
+					</div>
+					<div class="si-f"><label>Colour</label>
+						<div class="ev-sizes" style="grid-template-columns:repeat(3,1fr)">
+							<button v-for="t in themes" :key="t.key" :class="{ on: from.theme === t.key }" @click="from.theme = t.key; keep()">[[ t.label ]]</button>
+						</div></div>
+					<div class="ev-note">Your changes here are remembered on this computer for [[ company ]]. To change the address for everyone, update the company address in ERPNext.</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="ev-stage">
+			<div class="ev-desk" ref="desk">
+				<div class="ev-scale" :style="{ height: (sz.h * 96 * scale) + 'px' }">
+					<div class="envp" :style="{ transform: 'scale(' + scale + ')' }" v-html="markup"></div>
+				</div>
+			</div>
+			<div class="ev-note">Preview at [[ sz.label ]] ([[ sz.sub ]]). In the print dialog choose the envelope as paper size (or “Save as PDF”), margins <b>None</b>, scale 100%, and feed the envelope as your printer shows.</div>
+		</div>
+	</div>
+	</template>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+(function () {
+	var M = {{ m | json }}, PARTY = {{ party_label | json }};
+	var qs = new URLSearchParams(location.search);
+	var SIZES = [
+		{ key: "9x4", label: "Normal", sub: "9 × 4 in", w: 9, h: 4 },
+		{ key: "10x4.5", label: "Large", sub: "10 × 4.5 in", w: 10, h: 4.5 },
+		{ key: "dl", label: "DL", sub: "220 × 110 mm", w: 220 / 25.4, h: 110 / 25.4 },
+		{ key: "11x5", label: "Big", sub: "11 × 5 in", w: 11, h: 5 },
+	];
+	var THEMES = {
+		green: { label: "Green", name: "#1d7f3a", ring: "#1d7f3a", band: "#e4e6e4", bar: "#1f1f1f" },
+		blue: { label: "Blue", name: "#015C92", ring: "#2D82B5", band: "#e3f2fc", bar: "#015C92" },
+		black: { label: "Black", name: "#111111", ring: "#111111", band: "#ececec", bar: "#111111" },
+	};
+	function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+	function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+	// Envelope layout (shared by the preview and the printed page). Sizes are in real inches / points.
+	var ENV_CSS = ""
+		+ ".envp{position:relative;background:#fff;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#111}"
+		+ ".envp .to{position:absolute;left:36%;top:11%;right:5%;font-size:12.5pt;line-height:1.42}"
+		+ ".envp .to .lbl{font-size:11pt;margin-bottom:9pt}"
+		+ ".envp .to .nm{font-weight:700;font-size:13.5pt;margin-bottom:5pt;letter-spacing:.2pt}"
+		+ ".envp .to .ln{white-space:pre-line}"
+		+ ".envp .to .ph{margin-top:4pt}"
+		+ ".envp .band{position:absolute;left:0;right:0;bottom:0;height:31%;display:flex;align-items:center;gap:.2in;padding:0 .35in 0 .45in;box-sizing:border-box}"
+		+ ".envp .logo{flex:none;width:.9in;height:.9in;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;"
+		+ "font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:30pt;letter-spacing:-2pt;border:2pt solid}"
+		+ ".envp .logo img{max-width:80%;max-height:80%}"
+		+ ".envp .co{min-width:0}"
+		+ ".envp .cn{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:25pt;line-height:1;letter-spacing:1pt;text-transform:uppercase;white-space:nowrap}"
+		+ ".envp .tg{display:inline-block;margin-top:4pt;color:#fff;font-weight:700;font-size:9.5pt;padding:2pt 9pt;text-transform:uppercase;letter-spacing:.3pt}"
+		+ ".envp .ad{margin-top:4pt;font-size:9pt;font-weight:700;line-height:1.35;color:#222}"
+		+ "*{-webkit-print-color-adjust:exact;print-color-adjust:exact}";
+
+	new Vue({
+		el: "#ev",
+		delimiters: ["[[", "]]"],
+		data: {
+			Hub: Hub, name: qs.get("name"), company: Hub.company(), partyLabel: PARTY, d: null, loadErr: "",
+			sizes: SIZES, themes: Object.keys(THEMES).map(function (k) { return { key: k, label: THEMES[k].label }; }),
+			size: store("hub_env_size") || "9x4", band: store("hub_env_band") !== false, upper: store("hub_env_upper") !== false,
+			addrName: "", to: { name: "", lines: "", phone: "", mobile: "" },
+			from: { mono: "", company: "", tagline: "", address: "", phone: "", email: "", theme: "green" },
+			scale: 1,
+		},
+		computed: {
+			sz: function () { var k = this.size; return SIZES.find(function (s) { return s.key === k; }) || SIZES[0]; },
+			markup: function () {
+				if (!this.d) return "";
+				var t = this.to, f = this.from, th = THEMES[f.theme] || THEMES.green, up = this.upper;
+				var U = function (s) { return up ? String(s || "").toUpperCase() : (s || ""); };
+				var html = '<div class="to"><div class="lbl">TO</div>'
+					+ '<div class="nm">' + esc(U(t.name)) + '</div>'
+					+ '<div class="ln">' + esc(U(t.lines)) + '</div>'
+					+ (t.phone ? '<div class="ph">Phone : ' + esc(t.phone) + '</div>' : '')
+					+ (t.mobile ? '<div' + (t.phone ? '' : ' class="ph"') + '>Mobile : ' + esc(t.mobile) + '</div>' : '')
+					+ '</div>';
+				if (this.band) {
+					var contact = [f.phone ? "Ph. : " + f.phone : "", f.email ? "E-mail : " + f.email : ""].filter(Boolean).join(" • ");
+					html += '<div class="band" style="background:' + th.band + '">'
+						+ (this.d.sender.logo ? '<div class="logo" style="border-color:' + th.ring + '"><img src="' + esc(this.d.sender.logo) + '"></div>'
+							: '<div class="logo" style="color:' + th.ring + ';border-color:' + th.ring + '">' + esc(f.mono) + '</div>')
+						+ '<div class="co"><div class="cn" style="color:' + th.name + '">' + esc(f.company) + '</div>'
+						+ (f.tagline ? '<div class="tg" style="background:' + th.bar + '">' + esc(f.tagline) + '</div>' : '')
+						+ '<div class="ad">' + esc(f.address) + (contact ? '<br>' + esc(contact) : '') + '</div></div></div>';
+				}
+				return html;
+			},
+		},
+		watch: {
+			markup: function () { this.$nextTick(this.fitCompany); },
+		},
+		methods: {
+			keep: function () {
+				store("hub_env_size", this.size); store("hub_env_band", this.band); store("hub_env_upper", this.upper);
+				store("hub_env_from_" + this.company, this.from);
+			},
+			setSize: function (k) { this.size = k; this.keep(); this.$nextTick(this.fit); },
+			fit: function () {
+				var desk = this.$refs.desk;
+				if (!desk) return;
+				var avail = desk.clientWidth - 52;
+				this.scale = Math.min(1.25, avail / (this.sz.w * 96));
+				var el = desk.querySelector(".envp");
+				if (el) { el.style.width = this.sz.w + "in"; el.style.height = this.sz.h + "in"; }
+				this.fitCompany();
+			},
+			// Long company names shrink to fit the band instead of running off the envelope
+			fitCompany: function () {
+				var el = this.$refs.desk && this.$refs.desk.querySelector(".envp");
+				if (!el) return;
+				el.style.width = this.sz.w + "in"; el.style.height = this.sz.h + "in";
+				var cn = el.querySelector(".cn");
+				if (!cn) return;
+				cn.style.fontSize = "";
+				var co = el.querySelector(".co"), size = 25;
+				while (size > 12 && cn.scrollWidth > co.parentNode.clientWidth - co.offsetLeft - 30) { size -= 1; cn.style.fontSize = size + "pt"; }
+				this.cnSize = size;
+			},
+			addressLines: function (a) {
+				if (!a) return "";
+				var senderState = this.d.sender.address && this.d.sender.address.state;
+				var cityLine = [a.city, a.pincode].filter(Boolean).join("-");
+				var lines = [a.address_line1 && a.address_line1.trim() + ",", a.address_line2 && a.address_line2.trim() + ",", cityLine];
+				if (a.state && a.state !== senderState) lines.push(a.state);
+				if (a.country && a.country !== "India") lines.push(a.country);
+				return lines.filter(Boolean).join("\n");
+			},
+			fillTo: function () {
+				var r = this.d.recipient, n = this.addrName;
+				var a = r.addresses.find(function (x) { return x.name === n; });
+				this.to = { name: r.name, lines: this.addressLines(a), phone: (a && a.phone) || "",
+					mobile: r.mobiles.filter(function (p) { return !a || p !== a.phone; })[0] || "" };
+			},
+			senderFromErp: function () {
+				var s = this.d.sender, a = s.address;
+				var addr = a ? [a.address_line1, a.address_line2, [a.city, a.pincode].filter(Boolean).join("-")].filter(Boolean).join(", ") + "." : "";
+				return { mono: s.abbr || "", company: s.company, tagline: s.tagline || "", address: addr, phone: s.phone || "", email: s.email || "", theme: "green" };
+			},
+			resetSender: function () { this.from = this.senderFromErp(); this.keep(); },
+			resetAll: function () { this.fillTo(); this.resetSender(); },
+			// Print in a hidden frame at the exact envelope size (no pop-up needed)
+			print: function () {
+				var sz = this.sz;
+				var cn = this.$refs.desk.querySelector(".cn");
+				var doc = "<!doctype html><html><head><meta charset='utf-8'><title>Envelope — " + esc(this.to.name) + "</title><style>"
+					+ "@page{size:" + sz.w + "in " + sz.h + "in;margin:0}html,body{margin:0;padding:0}" + ENV_CSS
+					+ ".envp{width:" + sz.w + "in;height:" + sz.h + "in}" + (cn && cn.style.fontSize ? ".envp .cn{font-size:" + cn.style.fontSize + "}" : "")
+					+ "</style></head><body><div class='envp'>" + this.markup + "</div></body></html>";
+				var old = document.getElementById("ev-frame");
+				if (old) old.remove();
+				var fr = document.createElement("iframe");
+				fr.id = "ev-frame";
+				fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+				document.body.appendChild(fr);
+				fr.contentDocument.open(); fr.contentDocument.write(doc); fr.contentDocument.close();
+				setTimeout(function () { fr.contentWindow.focus(); fr.contentWindow.print(); }, 350);
+			},
+		},
+		mounted: function () {
+			var vm = this, st = document.createElement("style");
+			st.textContent = ENV_CSS;
+			document.head.appendChild(st);
+			window.addEventListener("resize", Hub.debounce(function () { vm.fit(); }, 150));
+			Hub.call("envelope_data", { m: M, name: vm.name, company: vm.company }).then(function (d) {
+				vm.d = d;
+				var r = d.recipient;
+				vm.addrName = (r.primary && r.addresses.some(function (a) { return a.name === r.primary; })) ? r.primary : (r.addresses[0] || {}).name || "";
+				vm.fillTo();
+				var saved = store("hub_env_from_" + vm.company);
+				vm.from = Object.assign(vm.senderFromErp(), saved || {});
+				vm.$nextTick(vm.fit);
+			}, function () { vm.loadErr = "This " + PARTY.toLowerCase() + " could not be opened."; });
+		},
+	});
+})();
+</script>
+{% endblock %}

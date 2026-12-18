@@ -154,15 +154,19 @@
 	if (window.Vue) {
 		Vue.component("hub-combo", {
 			props: { value: { default: "" }, options: { type: Array, default: function () { return []; } },
-				placeholder: { type: String, default: "" }, readonly: Boolean, limit: { type: Number, default: 80 } },
-			data: function () { return { open: false, typed: null, hi: 0, pos: {} }; },
+				placeholder: { type: String, default: "" }, readonly: Boolean, limit: { type: Number, default: 80 },
+				// optional: function (text) → Promise of options, for lists too long to send to the browser (e.g. HSN codes)
+				search: Function },
+			data: function () { return { open: false, typed: null, hi: 0, pos: {}, remote: null, rseq: 0 }; },
 			computed: {
-				byValue: function () { var m = {}; this.options.forEach(function (o) { m[o.value] = o; }); return m; },
+				pool: function () { return this.search && this.remote ? this.remote : this.options; },
+				byValue: function () { var m = {}; this.options.concat(this.remote || []).forEach(function (o) { m[o.value] = o; }); return m; },
 				text: function () { return this.typed !== null ? this.typed : (this.value || ""); },
 				matches: function () {
 					var q = (this.typed || "").trim().toLowerCase(), out = [];
-					for (var i = 0; i < this.options.length && out.length < this.limit; i++) {
-						var o = this.options[i];
+					if (this.search && this.remote) return this.remote.slice(0, this.limit);  // already matched on the server
+					for (var i = 0; i < this.pool.length && out.length < this.limit; i++) {
+						var o = this.pool[i];
 						if (!q || String(o.value).toLowerCase().indexOf(q) > -1 || String(o.label || "").toLowerCase().indexOf(q) > -1
 							|| String(o.sub || "").toLowerCase().indexOf(q) > -1) out.push(o);
 					}
@@ -189,8 +193,15 @@
 					window.removeEventListener("resize", this.place);
 				},
 				onScroll: function (e) { if (!this.$refs.list || !this.$refs.list.contains(e.target)) this.place(); },
-				onInput: function (e) { this.typed = e.target.value; this.hi = 0; if (!this.open) this.show(); },
-				onFocus: function (e) { this.show(); e.target.select(); },
+				onInput: function (e) { this.typed = e.target.value; this.hi = 0; if (!this.open) this.show(); if (this.search) this.fetchSoon(); },
+				onFocus: function (e) { this.show(); e.target.select(); if (this.search) this.fetch(); },
+				fetch: function () {
+					var vm = this, my = ++vm.rseq;
+					Promise.resolve(vm.search((vm.typed || "").trim())).then(function (list) {
+						if (my === vm.rseq) { vm.remote = list || []; vm.hi = 0; }
+					}, function () {});
+				},
+				fetchSoon: Hub.debounce(function () { this.fetch(); }, 250),
 				pick: function (o) {
 					var v = o ? o.value : "";
 					this.hide();
@@ -203,7 +214,7 @@
 						var t = (vm.typed || "").trim();
 						if (vm.typed === null) return vm.hide();
 						if (!t) return vm.pick(null);                         // cleared
-						var exact = vm.options.filter(function (o) { return String(o.value).toLowerCase() === t.toLowerCase()
+						var exact = vm.pool.filter(function (o) { return String(o.value).toLowerCase() === t.toLowerCase()
 							|| String(o.label || "").toLowerCase() === t.toLowerCase(); });
 						if (exact.length === 1) return vm.pick(exact[0]);
 						vm.hide();                                            // not a valid choice: keep the old value
