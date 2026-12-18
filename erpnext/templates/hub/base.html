@@ -5,7 +5,15 @@
 {#- browser tab: the client's Ganesh-and-house mark (public/images/hub/) -#}
 {% block favicon %}
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/erpnext/images/hub/favicon-32.png?v=1">
-<link rel="apple-touch-icon" href="/assets/erpnext/images/hub/apple-touch-icon.png?v=1">
+{#- "Add to Home Screen" on iPhone: the Gajanand House logo as the app icon, named LedgerFlow -#}
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/erpnext/images/hub/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/assets/erpnext/images/hub/manifest.json?v=3">
+<meta name="apple-mobile-web-app-title" content="LedgerFlow">
+<meta name="application-name" content="LedgerFlow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#015C92">
 {% endblock %}
 
 {%- block navbar -%}{%- endblock -%}
@@ -13,7 +21,7 @@
 
 {% block head_include %}
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261218y">
+<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261218z">
 {% block hub_head %}{% endblock %}
 {% endblock %}
 
@@ -144,7 +152,8 @@
 								<div class="who">{{ user_fullname }}</div>
 								<a href="/app">🖥️ Open ERPNext Desk</a>
 								<a href="/app/fs-explorer">📊 Financial Explorer (Desk)</a>
-								<a href="/?cmd=web_logout">🚪 Log out</a>
+								<a href="#" class="hub-app-only" data-hub-refresh>🔄 Refresh</a>
+								<a href="/?cmd=web_logout" data-hub-logout>🚪 Log out</a>
 							</div>
 						</div>
 					</div>
@@ -162,6 +171,6 @@
 	<!-- csrf_token -->
 	<script>window.HUB_BOOT = {{ hub_boot | json }};</script>
 	<script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
-	<script src="/assets/erpnext/js/hub.js?v=20261218y"></script>
+	<script src="/assets/erpnext/js/hub.js?v=20261218z"></script>
 	{% block hub_script %}{% endblock %}
 	{% endblock %}

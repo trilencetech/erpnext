@@ -4721,3 +4721,6 @@ table.fu-t {
 .fu-lpd {
 	display: block;
 }
+
+/* Home Screen app: items only for the full-screen app */
+html:not(.hub-app) .hub-app-only { display: none !important; }

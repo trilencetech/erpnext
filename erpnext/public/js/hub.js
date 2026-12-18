@@ -315,6 +315,35 @@
 	});
 })();
 
+/* ── Home Screen app (opened full screen from an iPhone / Android icon) ──
+   There is no address bar or Back button there, so: ERPNext Desk pages open in the browser
+   instead (the Desk has no way back to the Hub), Log out lands on the login page that returns
+   to the Hub, and the user menu gets a Refresh item (no pull-to-refresh). ── */
+(function () {
+	var app = window.navigator.standalone === true ||
+		(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+	if (app) document.documentElement.classList.add("hub-app");
+
+	document.addEventListener("click", function (e) {
+		var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+		if (!a || e.button !== 0) return;
+		if (a.hasAttribute("data-hub-logout")) {
+			e.preventDefault();
+			var done = function () { location.replace("/login?redirect-to=" + encodeURIComponent("/hub")); };
+			fetch("/api/method/logout", {
+				method: "POST", credentials: "same-origin",
+				headers: { "X-Frappe-CSRF-Token": (window.frappe && frappe.csrf_token) || "", "Accept": "application/json" },
+			}).then(done, done);
+			return;
+		}
+		if (a.hasAttribute("data-hub-refresh")) { e.preventDefault(); location.reload(); return; }
+		if (app && a.origin === location.origin && /^\/app(\/|$)/.test(a.pathname)) {
+			e.preventDefault();
+			window.open(a.href, "_blank");
+		}
+	}, true);
+})();
+
 /* ── Payment follow-up count on the bell (top bar) and the menu item: customers who owe money
    from bills older than N days and have paid nothing in N days (N = the days chosen on the page,
    60 by default). Fetched once the page has settled, kept for 5 minutes per company. ── */
