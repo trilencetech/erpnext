@@ -315,6 +315,42 @@
 	});
 })();
 
+/* ── Payment follow-up count on the bell (top bar) and the menu item: customers who owe money
+   from bills older than N days and have paid nothing in N days (N = the days chosen on the page,
+   60 by default). Fetched once the page has settled, kept for 5 minutes per company. ── */
+(function () {
+	if (!/^\/hub(\/|$)/.test(location.pathname)) return;
+	function paint(n, days, total, due) {
+		document.querySelectorAll("[data-fu-count]").forEach(function (b) {
+			b.textContent = n > 99 ? "99+" : String(n);
+			b.hidden = !n;
+		});
+		var bell = document.querySelector(".hub-bell");
+		if (bell) {
+			// rings while a promised payment is due (until a new note or a payment)
+			bell.classList.toggle("has", !!due);
+			bell.classList.toggle("some", !!n);
+			bell.title = (due ? due + " promised payment" + (due === 1 ? " is" : "s are") + " due — call back · " : "")
+				+ (n ? n + " customer" + (n === 1 ? "" : "s") + " to call · no payment in " + days + " days · "
+				+ Hub.money(total) + " outstanding" : "Payment follow-up: nobody to call");
+		}
+	}
+	window.addEventListener("load", function () {
+		setTimeout(function () {
+			if (!window.Hub || !window.frappe) return;
+			var co = Hub.company(), days = 60;
+			try { days = parseInt(localStorage.getItem("hub_fu_days"), 10) || 60; } catch (e) { /* private mode */ }
+			var key = "hub_fu_" + co + "_" + days, hit = null;
+			try { hit = JSON.parse(sessionStorage.getItem(key) || "null"); } catch (e) { hit = null; }
+			if (hit && Date.now() - hit.at < 300000 && !/^\/hub\/followup/.test(location.pathname)) { paint(hit.count, days, hit.total, hit.due); return; }
+			Hub.call("followup_count", { company: co, days: days }).then(function (r) {
+				try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), count: r.count, total: r.total, due: r.due })); } catch (e) { /* private mode */ }
+				paint(r.count, r.days, r.total, r.due);
+			}, function () {});
+		}, 1500);
+	});
+})();
+
 /* ── Figures that fit their card: a long amount (₹1,66,46,887.00) steps its font size down
    until it fits, instead of running past the card's edge. Sizes are measured in layout
    pixels (offsetWidth / scrollWidth), so a card being pressed (scaled) never shrinks it. ── */

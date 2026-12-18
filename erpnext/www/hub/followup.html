@@ -1,0 +1,221 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_content %}
+<div id="fu" v-cloak>
+	<div class="hub-head">
+		<div>
+			<div class="hub-title">🔔 Payment Follow-up</div>
+			<div class="hub-subtitle">Customers who owe money from bills older than [[ days ]] days and have paid nothing in the last [[ days ]] days · [[ company ]]</div>
+		</div>
+		<div style="display:flex;gap:8px;flex-wrap:wrap">
+			<button class="hub-btn" @click="exportCsv" :disabled="!shown.length">⬇ Export CSV</button>
+			<button class="hub-btn" @click="load" :disabled="loading">↻ Refresh</button>
+		</div>
+	</div>
+
+	<div class="hub-controls">
+		<div class="hub-search"><input type="search" v-model="txt" placeholder="Search customer or mobile…"></div>
+		<div class="hub-presets">
+			<button v-for="d in dayOptions" :key="d" :class="{ on: days === d }" @click="setDays(d)">[[ d ]] days</button>
+		</div>
+		<select class="hub-input fu-sort" v-model="sortBy" title="Sort">
+			<option value="days">Longest without payment</option>
+			<option value="amount">Highest outstanding</option>
+			<option value="name">Customer name</option>
+		</select>
+	</div>
+
+	<div class="si-msg warn fu-due-banner" v-if="res && res.due">🔔 <b>[[ res.due ]] promised payment[[ res.due === 1 ? ' is' : 's are' ]] due</b> — call [[ res.due === 1 ? 'this customer' : 'these customers' ]] back. The reminder stays until you log a new note or a payment comes in.
+		<button class="hub-btn" @click="setFilter('due')" v-if="filter !== 'due'">Show them</button></div>
+
+	<div class="hub-strip" v-if="res">
+		<div class="it"><div class="k">Customers to call</div><div class="v">[[ res.rows.length ]]</div></div>
+		<div class="it"><div class="k">Outstanding with them</div><div class="v">[[ Hub.money(res.total) ]]</div></div>
+		<div class="it"><div class="k">Promises due</div><div class="v">[[ res.due ]]</div></div>
+	</div>
+
+	<div class="hub-chips" style="margin-bottom:14px" v-if="res && res.rows.length">
+		<button v-for="f in filters" :key="f.key" class="hub-chip" :class="{ on: filter === f.key }" @click="setFilter(f.key)">[[ f.label ]] <span class="c">[[ countOf(f.key) ]]</span></button>
+	</div>
+
+	<div v-if="error" class="si-msg err">⚠️ [[ error ]]</div>
+	<div class="hub-card">
+		<div v-if="!res && !error" class="hub-loading">Loading…</div>
+		<div v-else-if="res && !shown.length" class="hub-empty"><div class="big">🎉</div>
+			[[ txt || filter !== 'all' ? 'No customer matches these filters.' : 'Nobody to chase: every customer with dues has paid in the last ' + days + ' days.' ]]</div>
+		<template v-else-if="res">
+		<div class="hub-table-wrap">
+			<table class="hub-table stack fu-t">
+				<thead><tr>
+					<th>Customer</th><th>Mobile</th><th class="num">Outstanding</th><th>Unpaid Bills</th><th>Last Payment</th>
+					<th class="num">Days</th><th>Last Note</th><th class="fu-act-h">Actions</th>
+				</tr></thead>
+				<tbody>
+					<template v-for="r in paged">
+					<tr :key="r.customer" :class="[sev(r), { 'fu-due': r.reminder === 'due' }]">
+						<td class="lead">
+							<div class="fu-cust">
+								<span><a class="doc" :href="'/hub/master?m=customer&name=' + encodeURIComponent(r.customer)">[[ r.customer_name ]]</a>
+									<span class="small muted" v-if="r.customer_name !== r.customer"> · [[ r.customer ]]</span></span>
+								<span v-if="r.reminder === 'due'" class="fu-pill due">🔔 [[ r.note.promise_days ? 'Promised ' + Hub.date(r.note.promise) + ' · ' + r.note.promise_days + 'd ago' : 'Promised today' ]]</span>
+								<span v-else-if="r.reminder === 'waiting'" class="fu-pill wait">⏳ Promised [[ Hub.date(r.note.promise) ]]</span>
+							</div>
+						</td>
+						<td data-label="Mobile"><a v-if="r.mobile" :href="'tel:' + tel(r.mobile)">[[ r.mobile ]]</a><span v-else class="muted">—</span></td>
+						<td data-label="Outstanding" class="num fu-out">[[ Hub.money(r.outstanding) ]]</td>
+						<td data-label="Unpaid Bills"><div>[[ r.bills || '—' ]]<span class="small muted" v-if="r.oldest"> · oldest [[ Hub.date(r.oldest) ]]</span></div></td>
+						<td data-label="Last Payment"><div v-if="r.last_receipt">[[ Hub.money(r.last_receipt_amount) ]]<span class="small muted"> · [[ Hub.date(r.last_receipt) ]]</span></div><span v-else class="muted">Never</span></td>
+						<td data-label="Days without payment" class="num"><span class="fu-days">[[ r.days_without ]]</span></td>
+						<td data-label="Last Note"><div class="fu-note-c" v-if="r.note" :title="r.note.text"><b>[[ Hub.date(r.note.when) ]]</b> [[ r.note.text ]]</div><span v-else class="muted">—</span></td>
+						<td data-label="" class="fu-acts">
+							<a class="fu-ic txt" :href="ledger(r)" title="Customer ledger from the oldest unpaid bill">Ledger</a>
+							<button class="fu-ic txt log" :class="{ on: logFor === r.customer }" @click="openLog(r)" title="Log call">Log call</button>
+						</td>
+					</tr>
+					<tr v-if="logFor === r.customer" :key="r.customer + '-log'" class="fu-logrow">
+						<td colspan="8" data-label="">
+							<div class="fu-log">
+								<textarea v-model="logText" rows="2" placeholder="What did they say? e.g. Will pay half on Monday"></textarea>
+								<div class="fu-log-row">
+									<label>Promised to pay by <input type="date" v-model="logDate" class="hub-input" :min="res.today"></label>
+									<span class="small muted" v-if="logDate">You'll be reminded on [[ Hub.date(logDate) ]] until a payment comes in</span>
+									<button class="hub-btn" @click="logFor = ''">Cancel</button>
+									<button class="hub-btn primary" @click="saveLog(r)" :disabled="!logText.trim() || logSaving">[[ logSaving ? 'Saving…' : 'Save note' ]]</button>
+								</div>
+							</div>
+						</td>
+					</tr>
+					</template>
+				</tbody>
+			</table>
+		</div>
+		<div class="hub-pager" v-if="shown.length > size">
+			<div class="info">Showing [[ (page - 1) * size + 1 ]]–[[ Math.min(page * size, shown.length) ]] of [[ shown.length ]]</div>
+			<div class="nav">
+				<button class="pg" :disabled="page <= 1" @click="page--">‹</button>
+				<button v-for="p in pages" :key="p" class="pg" :class="{ on: p === page }" @click="page = p">[[ p ]]</button>
+				<button class="pg" :disabled="page >= pages" @click="page++">›</button>
+				<select v-model.number="size" @change="page = 1"><option :value="25">25 / page</option><option :value="50">50 / page</option><option :value="100">100 / page</option></select>
+			</div>
+		</div>
+		</template>
+	</div>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+(function () {
+	var q = new URLSearchParams(location.search);
+	var stored = 60;
+	try { stored = parseInt(localStorage.getItem("hub_fu_days"), 10) || 60; } catch (e) { /* private mode */ }
+	new Vue({
+		el: "#fu",
+		delimiters: ["[[", "]]"],
+		data: {
+			Hub: Hub, company: Hub.company(), res: null, loading: false, error: "",
+			days: parseInt(q.get("days"), 10) || stored, dayOptions: [30, 45, 60, 90, 120],
+			txt: "", sortBy: "days", logFor: "", logText: "", logDate: "", logSaving: false,
+			filter: q.get("show") || "all", page: 1, size: 50,
+			filters: [{ key: "all", label: "All" }, { key: "due", label: "🔔 Promises due" }, { key: "waiting", label: "⏳ Waiting on promise" }, { key: "none", label: "Not called yet" }],
+		},
+		computed: {
+			pages: function () { return Math.max(1, Math.ceil(this.shown.length / this.size)); },
+			paged: function () { return this.shown.slice((this.page - 1) * this.size, this.page * this.size); },
+			shown: function () {
+				if (!this.res) return [];
+				var t = this.txt.trim().toLowerCase();
+				var vm = this;
+				var rows = this.res.rows.filter(function (r) {
+					return vm.match(r, vm.filter) && (!t || [r.customer, r.customer_name, r.mobile].join(" ").toLowerCase().indexOf(t) > -1);
+				});
+				var by = this.sortBy;
+				return rows.slice().sort(function (a, b) {
+					var da = a.reminder === "due" ? 0 : 1, db = b.reminder === "due" ? 0 : 1;
+					if (da !== db) return da - db;
+					if (by === "amount") return b.outstanding - a.outstanding;
+					if (by === "name") return String(a.customer_name).localeCompare(b.customer_name);
+					return b.days_without - a.days_without || b.outstanding - a.outstanding;
+				});
+			},
+		},
+		watch: {
+			txt: function () { this.page = 1; },
+			sortBy: function () { this.page = 1; },
+		},
+		methods: {
+			match: function (r, f) {
+				if (f === "due") return r.reminder === "due";
+				if (f === "waiting") return r.reminder === "waiting";
+				if (f === "none") return !r.note;
+				return true;
+			},
+			countOf: function (f) { var vm = this; return this.res.rows.filter(function (r) { return vm.match(r, f); }).length; },
+			setFilter: function (f) { this.filter = f; this.page = 1; },
+			load: function () {
+				var vm = this;
+				vm.loading = true; vm.error = "";
+				Hub.call("followup_list", { company: vm.company, days: vm.days }).then(function (r) {
+					vm.res = r; vm.loading = false;
+				}, function (e) { vm.loading = false; vm.error = (e && e.message) || "Could not load the follow-up list."; });
+			},
+			setDays: function (d) {
+				this.days = d;
+				try { localStorage.setItem("hub_fu_days", String(d)); } catch (e) { /* private mode */ }
+				history.replaceState(null, "", "/hub/followup?days=" + d);
+				this.load();
+			},
+			sev: function (r) { return r.days_without >= 120 ? "sev-high" : (r.days_without >= 90 ? "sev-mid" : "sev-low"); },
+			tel: function (m) {
+				var d = String(m || "").replace(/[^\d+]/g, "");
+				return d.length === 10 ? "+91" + d : (d.length === 12 && d.indexOf("91") === 0 ? "+" + d : d);
+			},
+			// the customer's ledger from the oldest unpaid bill to today
+			ledger: function (r) {
+				var from = r.oldest < this.res.today ? r.oldest : this.res.today;
+				var start = from.slice(0, 4) + "-04-01";
+				if (from < start) start = (parseInt(from.slice(0, 4), 10) - 1) + "-04-01";
+				return "/hub/gl?" + new URLSearchParams({ type: "Customer", name: r.customer, range: "custom", from: start, to: this.res.today }).toString();
+			},
+			waLink: function (r) {
+				var num = this.tel(r.mobile).replace(/\D/g, "");
+				var msg = "Dear " + r.customer_name + ",\n\nThis is a gentle reminder from " + this.company + ". "
+					+ "Your outstanding balance with us is " + Hub.money(r.outstanding)
+					+ (r.bills ? " against " + r.bills + " bill" + (r.bills === 1 ? "" : "s") + " (oldest dated " + Hub.date(r.oldest) + ")" : "")
+					+ ".\n\nKindly arrange the payment at the earliest. Please ignore this message if already paid.\n\nThank you.";
+				return "https://wa.me/" + num + "?text=" + encodeURIComponent(msg);
+			},
+			openLog: function (r) { this.logFor = r.customer; this.logText = ""; this.logDate = ""; },
+			saveLog: function (r) {
+				var vm = this;
+				vm.logSaving = true;
+				Hub.post("followup_note", { customer: r.customer, note: vm.logText, company: vm.company, promise_date: vm.logDate || "" })
+					.then(function (n) {
+						// a new note replaces the reminder: a new promise waits for its day, no promise clears it
+						n.promise_days = n.promise ? Math.round((new Date(vm.res.today) - new Date(n.promise)) / 864e5) : 0;
+						r.note = n;
+						r.reminder = n.promise ? (n.promise <= vm.res.today ? "due" : "waiting") : null;
+						vm.res.due = vm.res.rows.filter(function (x) { return x.reminder === "due"; }).length;
+						try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf("hub_fu_") === 0) sessionStorage.removeItem(k); }); } catch (e) { /* private mode */ }
+						vm.logFor = ""; vm.logSaving = false;
+					},
+						function (e) { vm.logSaving = false; vm.error = e.message; });
+			},
+			exportCsv: function () {
+				var head = ["Customer", "Customer ID", "Mobile", "Outstanding", "Unpaid Bills", "Oldest Bill", "Days Without Payment", "Last Payment Date", "Last Payment Amount", "Last Note", "Promised By"];
+				var esc = function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+				var lines = [head.join(",")].concat(this.shown.map(function (r) {
+					return [r.customer_name, r.customer, r.mobile, r.outstanding, r.bills, r.oldest, r.days_without, r.last_receipt || "",
+						r.last_receipt_amount == null ? "" : r.last_receipt_amount, r.note ? r.note.when + " " + r.note.text : "", r.note && r.note.promise || ""].map(esc).join(",");
+				}));
+				var a = document.createElement("a");
+				a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv" }));
+				a.download = "payment-follow-up-" + this.company.replace(/\W+/g, "-") + "-" + this.days + "-days.csv";
+				a.click();
+			},
+		},
+		mounted: function () { this.load(); },
+	});
+})();
+</script>
+{% endblock %}

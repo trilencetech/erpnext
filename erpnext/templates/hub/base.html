@@ -13,7 +13,7 @@
 
 {% block head_include %}
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261218o">
+<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261218s">
 {% block hub_head %}{% endblock %}
 {% endblock %}
 
@@ -48,6 +48,7 @@
 			</a>
 			<nav class="hub-nav">
 				<a href="/hub" class="{{ 'on' if active == 'dashboard' }}"><span class="e">🏠</span>Dashboard</a>
+				<a href="/hub/followup" class="{{ 'on' if active == 'followup' }}"><span class="e">🔔</span>Payment Follow-up<b class="hub-nav-count" data-fu-count hidden></b></a>
 				<div class="hub-dd{{ ' on' if active in ('sales-invoice', 'purchase-invoice', 'delivery-note') }}">
 					<button type="button" class="hub-dd-b" aria-haspopup="true" aria-expanded="false"><span
 							class="e">🧾</span>Invoices<span class="car"></span></button>
@@ -133,6 +134,7 @@
 						<span class="lf-text"><b>LedgerFlow</b><small>by Trilence Tech</small></span>
 					</a>
 					<div class="hub-right">
+						<a class="hub-bell" href="/hub/followup" title="Payment follow-up: customers to call" aria-label="Payment follow-up"><span>🔔</span><b data-fu-count hidden></b></a>
 						<select class="hub-company" title="Company">
 							{% for c in companies %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
 						</select>
@@ -160,6 +162,6 @@
 	<!-- csrf_token -->
 	<script>window.HUB_BOOT = {{ hub_boot | json }};</script>
 	<script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
-	<script src="/assets/erpnext/js/hub.js?v=20261218o"></script>
+	<script src="/assets/erpnext/js/hub.js?v=20261218s"></script>
 	{% block hub_script %}{% endblock %}
 	{% endblock %}

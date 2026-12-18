@@ -1730,3 +1730,170 @@ def envelope_data(m, name, company):
 		            address=ca, phone=comp.get("phone_no") or (ca and ca.phone) or "",
 		            email=comp.get("email") or (ca and ca.email_id) or ""),
 	)
+
+
+# ── Payment follow-up: customers to call ────────────────────────────────────
+# A customer is on the call list when they still owe money from a bill older than N days and no payment
+# has come in during those N days. Outstanding and receipts are read from ERPNext's Payment Ledger
+# (the same entries its Accounts Receivable report uses); a call note is a Comment on the Customer.
+
+FOLLOWUP_DAYS = (30, 45, 60, 90, 120)
+FOLLOWUP_TAG = "📞 Payment follow-up"
+
+
+def _followup_note_text(html):
+	"""The note as written: without the tag and the "(Company):" it was saved with."""
+	import re
+
+	text = frappe.utils.strip_html(html or "").replace(FOLLOWUP_TAG, "").strip()
+	return re.sub(r"^\([^)]*\)\s*", "", text).lstrip(":–- ").strip()
+
+
+def _followup_notes(company, parties):
+	"""Latest follow-up note per customer for this company: text, date, who, and the promised date."""
+	import html
+	import re
+
+	notes = {}
+	for c in frappe.get_all("Comment", fields=["reference_name", "content", "creation", "owner"],
+	                        filters={"reference_doctype": "Customer", "reference_name": ["in", parties],
+	                                 "comment_type": "Comment", "content": ["like", f"%{FOLLOWUP_TAG}%"]},
+	                        order_by="creation desc", limit_page_length=0):
+		if c.reference_name in notes:
+			continue
+		raw = html.unescape(frappe.utils.strip_html(c.content or ""))
+		m = re.search(r"\(([^)]*)\)", raw.split(":", 1)[0])
+		if m and m.group(1).strip() != company:
+			continue  # a note about another company's dues
+		p = re.search(r"promised to pay by (\d{2})-(\d{2})-(\d{4})", raw)
+		notes[c.reference_name] = dict(
+			text=_followup_note_text(c.content), when=str(c.creation)[:10], at=c.creation,
+			by=frappe.utils.get_fullname(c.owner), promise=f"{p.group(3)}-{p.group(2)}-{p.group(1)}" if p else None)
+	return notes
+
+
+def _followup_rows(company, days):
+	from frappe.utils import add_days, date_diff
+
+	if not company or not frappe.db.exists("Company", company):
+		frappe.throw(_("Pick a company in the top bar"))
+	frappe.has_permission("Customer", "read", throw=True)
+	frappe.has_permission("Sales Invoice", "read", throw=True)
+	days = int(days) if int(days or 0) in FOLLOWUP_DAYS else 60
+	today = getdate(nowdate())
+	cutoff = getdate(add_days(today, -days))
+
+	ple = frappe.db.sql(
+		"""select party, sum(amount) as balance,
+			min(case when amount > 0 then posting_date end) as first_debit,
+			max(case when voucher_type in ('Payment Entry', 'Journal Entry') and amount < 0 then posting_date end) as last_receipt
+		from `tabPayment Ledger Entry`
+		where company = %s and party_type = 'Customer' and account_type = 'Receivable' and delinked = 0
+		group by party having sum(amount) > 0.5""",
+		company, as_dict=True)
+	if not ple:
+		return days, cutoff, []
+	parties = [r.party for r in ple]
+
+	inv = {r.customer: r for r in frappe.get_list(
+		"Sales Invoice",
+		fields=["customer", "count(name) as bills", "min(posting_date) as oldest", "min(due_date) as oldest_due"],
+		filters={"company": company, "docstatus": 1, "outstanding_amount": [">", 0.005], "customer": ["in", parties]},
+		group_by="customer", order_by="customer asc")}
+	notes = _followup_notes(company, parties)
+
+	rows = []
+	for r in ple:
+		i = inv.get(r.party)
+		oldest = getdate(i.oldest) if i and i.oldest else (getdate(r.first_debit) if r.first_debit else None)
+		last = getdate(r.last_receipt) if r.last_receipt else None
+		note = notes.get(r.party)
+
+		# a promise to pay: a reminder from the promised day until a newer note or a payment after the call
+		reminder = None
+		if note and note["promise"]:
+			promise = getdate(note["promise"])
+			paid_since = last and last >= getdate(note["when"])
+			if not paid_since:
+				reminder = "due" if promise <= today else "waiting"
+				note["promise_days"] = date_diff(today, promise)
+
+		on_list = oldest and oldest <= cutoff and not (last and last >= cutoff)
+		if not on_list and reminder != "due":
+			continue
+		since = max(d for d in (oldest, last) if d) if (oldest or last) else today
+		if note:
+			note.pop("at", None)
+		rows.append(frappe._dict(
+			customer=r.party, outstanding=flt(r.balance, 2), bills=i.bills if i else 0,
+			oldest=str(oldest) if oldest else None, oldest_due=str(i.oldest_due) if i and i.oldest_due else None,
+			oldest_age=date_diff(today, oldest) if oldest else 0, last_receipt=str(last) if last else None,
+			days_without=date_diff(today, since), note=note, reminder=reminder,
+		))
+	if not rows:
+		return days, cutoff, []
+	names = [r.customer for r in rows]
+
+	# amount of the last receipt
+	last_amt = {}
+	for r in rows:
+		if r.last_receipt:
+			last_amt[r.customer] = flt(frappe.db.sql(
+				"""select -sum(amount) from `tabPayment Ledger Entry` where company = %s and party_type = 'Customer'
+				and party = %s and account_type = 'Receivable' and delinked = 0 and amount < 0
+				and voucher_type in ('Payment Entry', 'Journal Entry') and posting_date = %s""",
+				(company, r.customer, r.last_receipt))[0][0], 2)
+
+	cust = {c.name: c for c in frappe.get_list(
+		"Customer", fields=["name", "customer_name", "mobile_no", "email_id", "customer_primary_contact"],
+		filters={"name": ["in", names]}, limit_page_length=0)}
+	# a phone from the primary contact when the customer has no mobile number
+	contacts = [c.customer_primary_contact for c in cust.values() if not c.mobile_no and c.customer_primary_contact]
+	cphone = {c.name: c.mobile_no or c.phone for c in frappe.get_all(
+		"Contact", fields=["name", "mobile_no", "phone"], filters={"name": ["in", contacts]})} if contacts else {}
+
+	for r in rows:
+		c = cust.get(r.customer) or frappe._dict()
+		r.update(customer_name=c.customer_name or r.customer, email=c.email_id,
+		         mobile=c.mobile_no or cphone.get(c.customer_primary_contact) or "",
+		         last_receipt_amount=last_amt.get(r.customer))
+	# promises due first (the oldest promise first), then the longest without payment
+	rows.sort(key=lambda r: (0 if r.reminder == "due" else 1, -(r.note or {}).get("promise_days", 0) if r.reminder == "due" else 0,
+	                         -r.days_without, -r.outstanding))
+	return days, cutoff, rows
+
+
+@frappe.whitelist()
+def followup_list(company, days=60):
+	days, cutoff, rows = _followup_rows(company, days)
+	return dict(rows=rows, days=days, cutoff=str(cutoff), company=company, today=nowdate(),
+	            total=flt(sum(r.outstanding for r in rows), 2), options=FOLLOWUP_DAYS,
+	            due=sum(1 for r in rows if r.reminder == "due"))
+
+
+@frappe.whitelist()
+def followup_count(company, days=60):
+	days, cutoff, rows = _followup_rows(company, days)
+	return dict(count=len(rows), total=flt(sum(r.outstanding for r in rows), 2), days=days,
+	            due=sum(1 for r in rows if r.reminder == "due"))
+
+
+@frappe.whitelist(methods=["POST"])
+def followup_note(customer, note, company=None, promise_date=None):
+	"""Record a follow-up call as a comment on the customer (shown in ERPNext's timeline too)."""
+	from frappe.utils import escape_html, formatdate
+
+	note = (note or "").strip()
+	if not note:
+		frappe.throw(_("Write what was said on the call"))
+	doc = frappe.get_doc("Customer", customer)
+	doc.check_permission("read")
+	text = f"{FOLLOWUP_TAG}"
+	if company and frappe.db.exists("Company", company):
+		text += f" ({escape_html(company)})"
+	text += ": " + escape_html(note[:1000])
+	if promise_date:
+		text += " — promised to pay by " + formatdate(promise_date, "dd-MM-yyyy")
+	c = doc.add_comment("Comment", text)
+	return dict(text=_followup_note_text(text), promise=str(getdate(promise_date)) if promise_date else None, when=str(c.creation)[:10],
+	            by=frappe.utils.get_fullname(frappe.session.user))
