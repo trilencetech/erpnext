@@ -4,6 +4,26 @@
 <style>
 	/* Company is chosen in the Hub top bar, so hide the Explorer's own selector */
 	.hub .fsx-brand + .fsx-lbl, .hub .fsx-company { display: none; }
+	/* the report list lives in the side menu (Reports ▾), not inside the page */
+	.hub .fsx-navlbl, .hub .fsx-nav { display: none !important; }
+	/* no left panel: the Fiscal Year sits in the bar above the report, beside the search,
+	   and the report uses the full width */
+	.hub .fsx-side { display: none !important; }
+	.hub .fsx-shell { grid-template-columns: minmax(0, 1fr) !important; }
+	.hub .fsx-top .fsx-fybox { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 14px;
+		border: 1px solid #c7e6fa; border-radius: 10px; background: var(--hub-card); box-shadow: 0 2px 10px rgba(15, 23, 42, .04); }
+	.hub .fsx-top .fsx-fybox span { font-size: 11.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase;
+		color: #3077a3; white-space: nowrap; }
+	.hub .fsx-top .fsx-fybox .fsx-fy { width: auto; min-width: 128px; margin: 0; border: 0 !important; background: transparent !important;
+		box-shadow: none; padding: 11px 8px; font-size: 15px; font-weight: 700; color: var(--hub-ink); cursor: pointer; }
+	.hub .fsx-top .fsx-fybox:focus-within { border-color: #53A6D8; box-shadow: 0 0 0 4px rgba(83, 166, 216, .18); }
+	@media (max-width: 760px) {
+		.hub .fsx-top { flex-wrap: wrap; }
+		.hub .fsx-top .fsx-searchbox { flex: 1 1 100%; order: 1; }
+		.hub .fsx-top .fsx-fybox { order: 2; flex: 1 1 auto; }
+		.hub .fsx-top .fsx-print { order: 3; }
+		.hub .fsx-top .fsx-fybox .fsx-fy { flex: 1; }
+	}
 </style>
 {% endblock %}
 
@@ -19,7 +39,7 @@
 	frappe.pages["fs-explorer"] = frappe.pages["fs-explorer"] || {};
 	frappe.ui = frappe.ui || {};
 	frappe.ui.make_app_page = function (o) {
-		return { main: $(o.parent).find(".page-body"), set_title: function (t) { document.title = t + " · Business Hub"; } };
+		return { main: $(o.parent).find(".page-body"), set_title: function (t) { document.title = t + " · LedgerFlow"; } };
 	};
 	frappe.get_route = function () { return ["fs-explorer"]; };
 	frappe.router = frappe.router || {};
@@ -57,18 +77,58 @@
 (function () {
 	var HUB_DOCS = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note" };
 	fsx.base_path = "/hub/reports";
-	fsx.extra_nav = [
-		{ icon: "📒", label: "General Ledger", href: "/hub/gl" },
-		{ icon: "🧮", label: "GST Summary", href: "/hub/gst" },
-		{ icon: "📦", label: "Available Stock", href: "/hub/stock?r=available" },
-		{ icon: "🏬", label: "Total Stock", href: "/hub/stock?r=total" },
-	];
+	fsx.extra_nav = [];
+
+	// Side menu Reports ▾ items open their report on this page without reloading it, keeping
+	// the chosen fiscal year; the highlighted item follows the report on screen
+	var EXTRA = {
+		bs: {}, pl: { fs: "pl" }, ar: { account_type: "Receivable" }, ap: { account_type: "Payable" },
+		sm: { report: "sales_months" }, pm: { report: "purchase_months" },
+	};
+	function markSide(key) {
+		document.querySelectorAll(".hub-dd-reports a[data-fsx-key]").forEach(function (a) {
+			a.classList.toggle("on", a.getAttribute("data-fsx-key") === key);
+		});
+	}
+	document.addEventListener("click", function (e) {
+		var a = e.target.closest && e.target.closest(".hub-side a[data-fsx-key]");
+		if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		var a0 = fsx.args(), key = a.getAttribute("data-fsx-key");
+		var base = { company: a0.company, fs: "bs", from_date: a0.from_date, to_date: a0.to_date };
+		var ex = EXTRA[key] || {};
+		if (ex.fs) base.fs = ex.fs;
+		markSide(key);
+		document.documentElement.classList.remove("hub-nav-open");
+		var burger = document.querySelector(".hub-burger");
+		if (burger) { burger.textContent = "☰"; burger.setAttribute("aria-expanded", "false"); }
+		fsx.go(fsx.url(base, { account_type: ex.account_type, report: ex.report }));
+	}, true);
+	var renderNav = fsx.render_nav;
+	fsx.render_nav = function (d) {
+		renderNav(d);
+		var onParty = d.view === "parties" || (d.view === "ledger" && d.party);
+		markSide(d.report ? (d.kind === "sales" ? "sm" : "pm")
+			: onParty ? ((d.account_type || (d.party_type === "Supplier" ? "Payable" : "Receivable")) === "Payable" ? "ap" : "ar")
+			: d.fs);
+	};
 	fsx.voucher_url = function (voucher_type, voucher_no) {
 		if (HUB_DOCS[voucher_type]) return Hub.url.doc(HUB_DOCS[voucher_type], voucher_no);
 		return "/app/" + frappe.router.slug(voucher_type) + "/" + encodeURIComponent(voucher_no);
 	};
 	var wrapper = document.getElementById("page-fs-explorer");
 	frappe.pages["fs-explorer"].on_page_load(wrapper);
+	// Fiscal Year into the bar above the report, between the search and Print
+	(function () {
+		var fy = wrapper.querySelector(".fsx-fy"), top = wrapper.querySelector(".fsx-top");
+		if (!fy || !top) return;
+		var box = document.createElement("label");
+		box.className = "fsx-fybox";
+		box.innerHTML = "<span>Fiscal Year</span>";
+		box.appendChild(fy);
+		top.insertBefore(box, top.querySelector(".fsx-print"));
+	})();
 	frappe.pages["fs-explorer"].on_page_show(wrapper);
 })();
 </script>

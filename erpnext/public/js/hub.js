@@ -262,37 +262,251 @@
 				location.search = q.toString();
 			});
 		}
-		// Payments ▾ menu in the top bar
+		// side menu: each group heading folds its pages open / shut (one group open at a time);
+		// the group holding the open page starts open
 		document.querySelectorAll(".hub-dd").forEach(function (dd) {
 			var b = dd.querySelector(".hub-dd-b");
 			b.addEventListener("click", function (e) {
 				e.stopPropagation();
 				var open = !dd.classList.contains("open");
-				document.querySelectorAll(".hub-dd.open").forEach(function (x) { x.classList.remove("open"); });
+				document.querySelectorAll(".hub-dd.open").forEach(function (x) {
+					x.classList.remove("open");
+					x.querySelector(".hub-dd-b").setAttribute("aria-expanded", "false");
+				});
 				dd.classList.toggle("open", open);
 				b.setAttribute("aria-expanded", open ? "true" : "false");
 			});
 		});
-		document.addEventListener("click", function () {
-			document.querySelectorAll(".hub-dd.open").forEach(function (x) {
-				x.classList.remove("open");
-				x.querySelector(".hub-dd-b").setAttribute("aria-expanded", "false");
-			});
-		});
+		var cur = document.querySelector(".hub-dd.on");
+		if (cur) { cur.classList.add("open"); cur.querySelector(".hub-dd-b").setAttribute("aria-expanded", "true"); }
 
-		var burger = document.querySelector(".hub-burger"), top = document.querySelector(".hub-top");
-		if (burger && top) {
-			burger.addEventListener("click", function (e) {
-				e.stopPropagation();
-				var open = top.classList.toggle("nav-open");
+		// tablet / phone: the side menu slides in from the left (☰); a tap on the shade, Esc,
+		// Back or widening the screen closes it. Menu links keep it open while the next page loads.
+		var root = document.documentElement;
+		var burger = document.querySelector(".hub-burger"), scrim = document.querySelector(".hub-scrim");
+		var phoneNav = window.matchMedia("(max-width: 1024px)");
+		function setNav(open) {
+			root.classList.toggle("hub-nav-open", open);
+			if (burger) {
 				burger.setAttribute("aria-expanded", open ? "true" : "false");
 				burger.textContent = open ? "✕" : "☰";
-			});
+			}
 		}
+		function closeNav() { if (root.classList.contains("hub-nav-open")) setNav(false); }
+		if (burger) burger.addEventListener("click", function (e) {
+			e.stopPropagation();
+			setNav(!root.classList.contains("hub-nav-open"));
+		});
+		if (scrim) scrim.addEventListener("click", closeNav);
 		var av = document.querySelector(".hub-avatar"), menu = document.querySelector(".hub-menu");
 		if (av && menu) {
 			av.addEventListener("click", function (e) { e.stopPropagation(); menu.classList.toggle("open"); });
 			document.addEventListener("click", function () { menu.classList.remove("open"); });
 		}
+		document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeNav(); });
+		phoneNav.addEventListener && phoneNav.addEventListener("change", function (e) { if (!e.matches) closeNav(); });
+		window.addEventListener("pageshow", function (e) { if (e.persisted) closeNav(); });
 	});
+})();
+
+/* ── Figures that fit their card: a long amount (₹1,66,46,887.00) steps its font size down
+   until it fits, instead of running past the card's edge. Sizes are measured in layout
+   pixels (offsetWidth / scrollWidth), so a card being pressed (scaled) never shrinks it. ── */
+(function () {
+	var SEL = ".hub-kpi .v, .hub-strip .v, .hub-sum .v, .sr-kpi .v, .hub-dochead .amt .v";
+	var MIN = 12;
+	function fit(el) {
+		el.style.fontSize = "";
+		var box = el.parentElement;
+		if (!box || !el.offsetWidth) return;
+		var size = parseFloat(getComputedStyle(el).fontSize) || 20;
+		var room = box.clientWidth - (parseFloat(getComputedStyle(box).paddingLeft) || 0) - (parseFloat(getComputedStyle(box).paddingRight) || 0);
+		var guard = 0;
+		while (el.scrollWidth > room + 0.5 && size > MIN && guard++ < 40) {
+			size -= 1;
+			el.style.fontSize = size + "px";
+		}
+	}
+	var t = null;
+	function fitAll() {
+		clearTimeout(t);
+		t = setTimeout(function () { document.querySelectorAll(SEL).forEach(fit); }, 60);
+	}
+	window.Hub && (window.Hub.fitFigures = fitAll);
+	document.addEventListener("DOMContentLoaded", function () {
+		fitAll();
+		window.addEventListener("resize", fitAll);
+		var main = document.querySelector(".hub-main");
+		if (main && window.MutationObserver) {
+			new MutationObserver(function (list) {
+				for (var i = 0; i < list.length; i++) {
+					var n = list[i].target;
+					var el = n.nodeType === 1 ? n : n.parentElement;
+					if (el && el.closest && (el.closest(SEL) || el.querySelector && el.querySelector(SEL))) { fitAll(); return; }
+				}
+			}).observe(main, { childList: true, subtree: true, characterData: true });
+		}
+		if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll);
+	});
+})();
+
+/* ── Loading bar and loading screen (from PrintFlow /gpp): a thin bar along the top while a
+   request the user started is running, and the light-blue loading screen with the Business Hub
+   mark beating in a sweeping ring while the next page opens or a user's server call runs
+   (shown after 0.2 s, never while typing in a text box). Background calls never show either:
+   only requests that start within 2 s of a tap, click or key press, or while the page is
+   loading its first data. ── */
+(function () {
+	if (!/^\/hub(\/|$)/.test(location.pathname)) return;
+	if (window.hubLoadBar) return;
+	window.hubLoadBar = true;
+
+	var bar = null, fill = null, value = 0, trickle = null, delay = null, hideT = null, navT = null;
+	var running = 0, navigating = false, lastAct = 0;
+	var reqVeilT = null, reqVeilOn = false, veilOffT = null;
+	var opening = true;
+	window.addEventListener("load", function () { setTimeout(function () { opening = false; }, 1000); });
+
+	function veil() { return document.getElementById("hubVeil"); }
+	function build() {
+		if (bar) return;
+		bar = document.createElement("div");
+		bar.id = "hubLoadBar";
+		bar.setAttribute("aria-hidden", "true");
+		bar.innerHTML = "<i></i>";
+		fill = bar.firstChild;
+		document.documentElement.appendChild(bar);
+	}
+	function set(v) { value = v; fill.style.transform = "scaleX(" + v + ")"; }
+	function show() {
+		build();
+		clearTimeout(delay); delay = null;
+		clearTimeout(hideT);
+		if (!bar.classList.contains("is-on")) {
+			fill.style.transition = "none";
+			set(0);
+			void fill.offsetWidth;
+			fill.style.transition = "";
+			bar.classList.add("is-on");
+			set(0.1);
+		}
+		clearInterval(trickle);
+		trickle = setInterval(function () { if (value < 0.9) set(value + (0.9 - value) * 0.09); }, 300);
+	}
+	function finish() {
+		if (navigating || running > 0) return;
+		clearTimeout(reqVeilT); reqVeilT = null;
+		if (reqVeilOn) { reqVeilOn = false; window.hubVeilHold = false; hideVeil(); }
+		clearTimeout(delay); delay = null;
+		clearInterval(trickle);
+		if (!bar || !bar.classList.contains("is-on")) return;
+		set(1);
+		hideT = setTimeout(function () { bar.classList.remove("is-on"); }, 250);
+	}
+	function showVeil() {
+		var v = veil();
+		if (!v) return;
+		// fully there in the next frame: a fast page change would cut a fade-in short
+		v.classList.remove("hv-arrive");
+		v.style.transition = "none";
+		v.classList.add("is-on");
+		void v.offsetWidth;
+		v.style.transition = "";
+		clearTimeout(veilOffT);
+		veilOffT = setTimeout(hideVeil, 10000);
+	}
+	function hideVeil() {
+		try { sessionStorage.removeItem("hubVeilAt"); } catch (e) { /* private mode */ }
+		clearTimeout(veilOffT);
+		var v = veil();
+		if (v) v.classList.remove("is-on");
+	}
+	function navStart() {
+		navigating = true;
+		try { sessionStorage.setItem("hubVeilAt", String(Date.now())); } catch (e) { /* private mode */ }
+		show();
+		showVeil();
+		clearTimeout(navT);
+		navT = setTimeout(function () { navigating = false; finish(); hideVeil(); }, 20000);
+	}
+	function reqStart() {
+		running++;
+		// arriving from a tap: keep the early loading screen up while the page fetches its data
+		if (opening && !navigating) {
+			var v = veil();
+			if (v && v.classList.contains("is-on")) { reqVeilOn = true; window.hubVeilHold = true; }
+		}
+		if (!(bar && bar.classList.contains("is-on")) && !delay) delay = setTimeout(show, 200);
+		if (!reqVeilT) reqVeilT = setTimeout(function () {
+			reqVeilT = null;
+			var a = document.activeElement;
+			var typing = a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" &&
+				/^(text|search|email|tel|number|url|password)?$/i.test(a.getAttribute("type") || "")));
+			if (running > 0 && !navigating && !typing) { reqVeilOn = true; window.hubVeilHold = true; showVeil(); }
+		}, 200);
+	}
+	function reqEnd() {
+		running = Math.max(0, running - 1);
+		if (!running) finish();
+	}
+	function byUser(url) {
+		return (opening || Date.now() - lastAct < 2000) && String(url || "").indexOf("socket.io") < 0;
+	}
+
+	["pointerdown", "click", "change"].forEach(function (t) {
+		window.addEventListener(t, function () { lastAct = Date.now(); }, true);
+	});
+	window.addEventListener("keydown", function (e) {
+		var k = e.key || "";
+		if (k === "Enter" || k.length === 1) lastAct = Date.now();
+	}, true);
+
+	// links that open another page
+	document.addEventListener("click", function (e) {
+		if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+		if (!a || a.hasAttribute("download")) return;
+		var tgt = (a.getAttribute("target") || "").toLowerCase();
+		if (tgt && tgt !== "_self") return;
+		var raw = a.getAttribute("href") || "";
+		if (!raw || raw.charAt(0) === "#" || /^(javascript|mailto|tel|sms|whatsapp|blob|data):/i.test(raw)) return;
+		if (a.origin !== location.origin) return;
+		if (a.pathname === location.pathname && a.search === location.search && a.hash) return;
+		if (e.defaultPrevented) return;
+		navStart();
+		setTimeout(function () { if (e.defaultPrevented) { navigating = false; finish(); hideVeil(); } }, 0);
+	});
+	// pages opened from scripts (location.href = …, a list row tapped)
+	window.addEventListener("beforeunload", function () { if (Date.now() - lastAct < 3000) navStart(); });
+	// back / forward from the browser's cache: the page is already there
+	window.addEventListener("pageshow", function (e) {
+		if (!e.persisted) return;
+		navigating = false; running = 0; window.hubVeilHold = false; finish(); hideVeil();
+	});
+
+	// requests (fetch, and XMLHttpRequest - frappe.call) started by the user
+	if (window.fetch) {
+		var nativeFetch = window.fetch;
+		window.fetch = function (input) {
+			var url = typeof input === "string" ? input : (input && input.url);
+			if (!byUser(url)) return nativeFetch.apply(this, arguments);
+			reqStart();
+			var p = nativeFetch.apply(this, arguments);
+			p.then(reqEnd, reqEnd);
+			return p;
+		};
+	}
+	var XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send;
+	XMLHttpRequest.prototype.open = function (m, url) {
+		this.hubUrl = url;
+		return XO.apply(this, arguments);
+	};
+	XMLHttpRequest.prototype.send = function () {
+		if (byUser(this.hubUrl) && !this.hubTracked) {
+			this.hubTracked = true;
+			reqStart();
+			this.addEventListener("loadend", reqEnd);
+		}
+		return XS.apply(this, arguments);
+	};
 })();

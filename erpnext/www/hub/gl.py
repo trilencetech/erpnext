@@ -6,7 +6,7 @@ MARKER = "// ── CUSTOM REPORT"
 
 
 def get_context(context):
-	portal_context(context, "reports", "General Ledger")
+	portal_context(context, "r-gl", "General Ledger")
 	# Reuse the desk General Ledger "Custom Report" builder so the statement is exactly the same as in ERPNext.
 	# Only the builder part is taken: the report's filter setup needs the full desk and is not used here.
 	path = frappe.get_app_path("erpnext", "accounts", "report", "general_ledger", "general_ledger.js")

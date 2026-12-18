@@ -351,7 +351,7 @@ new Vue({
 			return Hub.call("get_doc_detail", { dt: DT, name: DOCNAME }).then(function (d) {
 				vm.d = d;
 				vm.format = vm.format || d.default_format;
-				document.title = d.name + " · Business Hub";
+				document.title = d.name + " · LedgerFlow";
 			}, function () { vm.err = "This document could not be opened. It may not exist, or you may not have permission to view it."; });
 		},
 		// Submit through ERPNext (same checks and hooks as the Submit button in ERPNext)

@@ -36,7 +36,7 @@
 		<div v-else-if="res && !rows.length" class="hub-empty"><div class="big">📭</div>No stock matches these filters.</div>
 		<template v-else-if="res">
 		<div class="hub-table-wrap" :style="loading ? 'opacity:.55' : ''">
-			<table class="hub-table sr-t">
+			<table class="hub-table stack sr-t">
 				<thead><tr>
 					<th class="sr-n">#</th>
 					<th v-for="c in cols" :key="c.fieldname" :class="{ num: isNum(c), sorted: sortBy === c.fieldname }" @click="sort(c.fieldname)">
@@ -45,7 +45,7 @@
 				<tbody>
 					<tr v-for="(row, i) in shown" :key="i">
 						<td class="sr-n">[[ i + 1 ]]</td>
-						<td v-for="c in cols" :key="c.fieldname" :data-label="c.label" :class="{ num: isNum(c) }">
+						<td v-for="(c, j) in cols" :key="c.fieldname" :data-label="c.label" :class="{ num: isNum(c), 'sr-first': j === 0 }">
 							<b v-if="c.fieldname === 'actual_qty'">[[ qtyFmt(row[c.fieldname]) ]]</b>
 							<span v-else-if="c.fieldname === 'posting_date'">[[ Hub.date(row[c.fieldname]) ]]</span>
 							<span v-else-if="c.fieldname === 'item_id'" class="mm-mono">[[ row[c.fieldname] || '—' ]]</span>

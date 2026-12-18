@@ -1,33 +1,56 @@
 {% extends "templates/base.html" %}
 
-{% block title %}{{ title }} · Business Hub{% endblock %}
+{% block title %}{{ title }} · LedgerFlow{% endblock %}
+
+{#- browser tab: the client's Ganesh-and-house mark (public/images/hub/) -#}
+{% block favicon %}
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/erpnext/images/hub/favicon-32.png?v=1">
+<link rel="apple-touch-icon" href="/assets/erpnext/images/hub/apple-touch-icon.png?v=1">
+{% endblock %}
 
 {%- block navbar -%}{%- endblock -%}
 {%- block footer -%}{%- endblock -%}
 
 {% block head_include %}
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261219e">
+<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261218m">
 {% block hub_head %}{% endblock %}
 {% endblock %}
 
-{% block content %}
-<div class="hub">
-	<header class="hub-top">
-		<div class="hub-top-in">
-			<button class="hub-burger" type="button" aria-label="Menu" aria-expanded="false">☰</button>
-			<a class="hub-brand" href="/hub">
-				<span class="ic">◆</span>
-				<span>
-					<div class="t1">Business Hub</div>
-					<div class="t2">Sales · Purchases · Accounts</div>
-				</span>
+{#- The loading screen, first thing in
+
+<body>: a tap on a link notes the time (sessionStorage
+	hubVeilAt) and shows it on the page being left; the page being opened shows it from its
+	first moment and takes it away once loaded. hub.js takes over the same element. -#}
+	{%- block banner -%}
+	<div id="hubVeil" role="status" aria-live="polite" aria-label="Loading">
+		<div class="hv-disc"><span class="hv-mark">{% include "templates/hub/mark.html" %}</span></div>
+	</div>
+	<script>(function () {
+			var t = 0;
+			try { t = +sessionStorage.getItem("hubVeilAt") || 0; sessionStorage.removeItem("hubVeilAt"); } catch (e) { return; }
+			if (!t || Date.now() - t > 15000) return;
+			var v = document.getElementById("hubVeil");
+			v.className = "is-on hv-arrive";
+			function off() { if (window.hubVeilHold) return; v.classList.remove("is-on"); }
+			v.addEventListener("transitionend", function () { if (!v.classList.contains("is-on")) v.classList.remove("hv-arrive"); });
+			window.addEventListener("load", function () { setTimeout(off, 150); });
+			setTimeout(function () { window.hubVeilHold = false; off(); }, 10000);
+		})();</script>
+	{%- endblock -%}
+
+	{% block content %}
+	<div class="hub hub-shell">
+		<aside class="hub-side" id="hubSide" aria-label="Menu">
+			<a class="hub-side-brand" href="/hub" title="Gajanand House">
+				<img class="hub-logo" src="/assets/erpnext/images/hub_logo.png?v=1" alt="Gajanand House" width="480"
+					height="201">
 			</a>
 			<nav class="hub-nav">
 				<a href="/hub" class="{{ 'on' if active == 'dashboard' }}"><span class="e">🏠</span>Dashboard</a>
 				<div class="hub-dd{{ ' on' if active in ('sales-invoice', 'purchase-invoice', 'delivery-note') }}">
 					<button type="button" class="hub-dd-b" aria-haspopup="true" aria-expanded="false"><span
-							class="e">🧾</span>Invoice / Delivery Notes<span class="car"></span></button>
+							class="e">🧾</span>Invoices<span class="car"></span></button>
 					<div class="hub-dd-m">
 						<a href="/hub/list?dt=sales-invoice" class="{{ 'on' if active == 'sales-invoice' }}"><span
 								class="e">🧾</span><span>Sales Invoice<small>Bills to customers</small></span></a>
@@ -60,7 +83,28 @@
 								class="e">🧮</span><span>Total Stock<small>Total weight per item</small></span></a>
 					</div>
 				</div>
-				<a href="/hub/reports" class="{{ 'on' if active == 'reports' }}"><span class="e">📊</span>Reports</a>
+				<div class="hub-dd hub-dd-reports{{ ' on' if active in ('r-bs', 'r-pl', 'r-ar', 'r-ap', 'r-sm', 'r-pm', 'r-gl', 'r-gst') }}">
+					<button type="button" class="hub-dd-b" aria-haspopup="true" aria-expanded="false"><span
+							class="e">📊</span>Reports<span class="car"></span></button>
+					<div class="hub-dd-m">
+						<a href="/hub/reports?fs=bs" data-fsx-key="bs" class="{{ 'on' if active == 'r-bs' }}"><span
+								class="e">📘</span><span>Balance Sheet<small>Assets, liabilities, capital</small></span></a>
+						<a href="/hub/reports?fs=pl" data-fsx-key="pl" class="{{ 'on' if active == 'r-pl' }}"><span
+								class="e">📗</span><span>Profit &amp; Loss<small>Income and expenses</small></span></a>
+						<a href="/hub/reports?account_type=Receivable" data-fsx-key="ar" class="{{ 'on' if active == 'r-ar' }}"><span
+								class="e">👥</span><span>Accounts Receivable<small>What customers owe</small></span></a>
+						<a href="/hub/reports?account_type=Payable" data-fsx-key="ap" class="{{ 'on' if active == 'r-ap' }}"><span
+								class="e">🏭</span><span>Accounts Payable<small>What you owe suppliers</small></span></a>
+						<a href="/hub/reports?report=sales_months" data-fsx-key="sm" class="{{ 'on' if active == 'r-sm' }}"><span
+								class="e">🧾</span><span>Monthly Sales<small>Sales month by month</small></span></a>
+						<a href="/hub/reports?report=purchase_months" data-fsx-key="pm" class="{{ 'on' if active == 'r-pm' }}"><span
+								class="e">📦</span><span>Monthly Purchases<small>Purchases month by month</small></span></a>
+						<a href="/hub/gl" class="{{ 'on' if active == 'r-gl' }}"><span
+								class="e">📒</span><span>General Ledger<small>Customer, supplier or account</small></span></a>
+						<a href="/hub/gst" class="{{ 'on' if active == 'r-gst' }}"><span
+								class="e">🧮</span><span>GST Summary<small>Output, input and net GST</small></span></a>
+					</div>
+				</div>
 				<div class="hub-dd{{ ' on' if active in ('m-item', 'm-item-group', 'm-customer', 'm-supplier') }}">
 					<button type="button" class="hub-dd-b" aria-haspopup="true" aria-expanded="false"><span
 							class="e">🗃️</span>Masters<span class="car"></span></button>
@@ -77,33 +121,45 @@
 					</div>
 				</div>
 			</nav>
-			<div class="hub-right">
-				<select class="hub-company" title="Company">
-					{% for c in companies %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
-				</select>
-				<div class="hub-user">
-					<button class="hub-avatar" title="{{ user_fullname }}">{{ user_initials }}</button>
-					<div class="hub-menu">
-						<div class="who">{{ user_fullname }}</div>
-						<a href="/app">🖥️ Open ERPNext Desk</a>
-						<a href="/app/fs-explorer">📊 Financial Explorer (Desk)</a>
-						<a href="/?cmd=web_logout">🚪 Log out</a>
+		</aside>
+		<div class="hub-scrim" aria-hidden="true"></div>
+		<div class="hub-body">
+			<header class="hub-top">
+				<div class="hub-top-in">
+					<button class="hub-burger" type="button" aria-label="Menu" aria-expanded="false">☰</button>
+					<a class="hub-brand lf-brand" href="/hub"
+						title="LedgerFlow — sales, purchases, stock and accounts, in flow">
+						<span class="lf-tile">{% include "templates/hub/lf_icon.html" %}</span>
+						<span class="lf-text"><b>LedgerFlow</b><small>by Trilence Tech</small></span>
+					</a>
+					<div class="hub-right">
+						<select class="hub-company" title="Company">
+							{% for c in companies %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+						</select>
+						<div class="hub-user">
+							<button class="hub-avatar" title="{{ user_fullname }}">{{ user_initials }}</button>
+							<div class="hub-menu">
+								<div class="who">{{ user_fullname }}</div>
+								<a href="/app">🖥️ Open ERPNext Desk</a>
+								<a href="/app/fs-explorer">📊 Financial Explorer (Desk)</a>
+								<a href="/?cmd=web_logout">🚪 Log out</a>
+							</div>
+						</div>
 					</div>
 				</div>
-			</div>
+			</header>
+			<main class="hub-main">
+				{% block hub_content %}{% endblock %}
+			</main>
 		</div>
-	</header>
-	<main class="hub-main">
-		{% block hub_content %}{% endblock %}
-	</main>
-</div>
-{% endblock %}
+	</div>
+	{% endblock %}
 
-{% block script %}
-{# Frappe fills this placeholder with frappe.csrf_token; it must come before our scripts call the server #}
-<!-- csrf_token -->
-<script>window.HUB_BOOT = {{ hub_boot | json }};</script>
-<script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
-<script src="/assets/erpnext/js/hub.js?v=20261219e"></script>
-{% block hub_script %}{% endblock %}
-{% endblock %}
+	{% block script %}
+	{# Frappe fills this placeholder with frappe.csrf_token; it must come before our scripts call the server #}
+	<!-- csrf_token -->
+	<script>window.HUB_BOOT = {{ hub_boot | json }};</script>
+	<script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
+	<script src="/assets/erpnext/js/hub.js?v=20261218m"></script>
+	{% block hub_script %}{% endblock %}
+	{% endblock %}

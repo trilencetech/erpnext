@@ -61,9 +61,9 @@
 						<td data-label="Items" class="num"><b>[[ r.items ]]</b></td>
 					{% else %}
 						<td class="lead"><a class="doc" :href="url(r)">[[ r.{{ m }}_name || r.name ]]</a><div class="small muted" v-if="r.{{ m }}_name !== r.name">[[ r.name ]]</div></td>
-						<td data-label="{{ cfg.group_label }}">[[ r.{{ m }}_group || '—' ]]<div class="small muted">[[ r.{{ m }}_type ]]</div></td>
-						<td data-label="GSTIN"><span class="mm-mono">[[ r.gstin || '—' ]]</span><div class="small muted" v-if="r.gst_category">[[ r.gst_category ]]</div></td>
-						<td data-label="Contact">[[ r.mobile_no || '' ]]<div class="small muted">[[ r.email_id || '' ]]</div><span v-if="!r.mobile_no && !r.email_id" class="muted">—</span></td>
+						<td data-label="{{ cfg.group_label }}"><div>[[ r.{{ m }}_group || '—' ]]<div class="small muted">[[ r.{{ m }}_type ]]</div></div></td>
+						<td data-label="GSTIN"><div><span class="mm-mono">[[ r.gstin || '—' ]]</span><div class="small muted" v-if="r.gst_category">[[ r.gst_category ]]</div></div></td>
+						<td data-label="Contact"><div>[[ r.mobile_no || '' ]]<div class="small muted" v-if="r.email_id">[[ r.email_id ]]</div><span v-if="!r.mobile_no && !r.email_id" class="muted">—</span></div></td>
 						<td data-label="Address"><div class="mm-addr">[[ addr(r.primary_address) || '—' ]]</div></td>
 						<td data-label="Outstanding" class="num" :style="r.outstanding ? 'color:#be123c;font-weight:800' : 'color:#94a3b8'">[[ r.outstanding ? Hub.money(r.outstanding) : '—' ]]</td>
 						<td data-label="Status"><span class="hub-badge" :class="r.disabled ? 'st-grey' : 'st-green'">[[ r.disabled ? 'Disabled' : 'Active' ]]</span></td>
