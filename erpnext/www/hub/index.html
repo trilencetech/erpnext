@@ -74,7 +74,7 @@
 			<div class="hub-card">
 				<div class="hub-card-h"><span class="t">Needs attention</span></div>
 				<div class="hub-card-b hub-todo">
-					<a href="/hub/followup" v-if="fu"><span class="n st-red">[[ fu.count ]]</span><span class="l">Customers to call · no payment in [[ fu.days ]] days<small v-if="fu.count" style="display:block;color:#be123c;font-weight:700">[[ Hub.money(fu.total) ]] outstanding<template v-if="fu.due"> · 🔔 [[ fu.due ]] promise[[ fu.due === 1 ? '' : 's' ]] due</template></small></span><span class="arrow">›</span></a>
+					<a href="/hub/followup" v-if="fu"><span class="n st-red">[[ fu.count ]]</span><span class="l">Customers to call · bills unpaid over [[ fu.days ]] days<small v-if="fu.count" style="display:block;color:#be123c;font-weight:700">[[ Hub.money(fu.total) ]] outstanding<template v-if="fu.due"> · 🔔 [[ fu.due ]] promise[[ fu.due === 1 ? '' : 's' ]] due</template></small></span><span class="arrow">›</span></a>
 					<a :href="Hub.url.list('sales-invoice', { status: 'Overdue' })"><span class="n st-red">[[ d.overdue.count ]]</span><span class="l">Overdue sales invoices</span><span class="arrow">›</span></a>
 					<a :href="Hub.url.list('sales-invoice', { status: 'Outstanding' })"><span class="n st-amber">[[ d.pending.si_unpaid ]]</span><span class="l">Sales invoices awaiting payment</span><span class="arrow">›</span></a>
 					<a :href="Hub.url.list('purchase-invoice', { status: 'Outstanding' })"><span class="n st-violet">[[ d.pending.pi_unpaid ]]</span><span class="l">Purchase invoices to pay</span><span class="arrow">›</span></a>

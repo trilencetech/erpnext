@@ -4608,3 +4608,103 @@ table.fu-t {
 .fu-ic.txt.log.on {
 	color: #fff !important;
 }
+
+/* ── Payment follow-up: reminder message panel ── */
+.fu-msg {
+	max-width: 900px;
+	margin-left: auto;
+}
+
+.fu-msg-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 8px;
+}
+
+.fu-msg-type {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+	font-weight: 800;
+	color: var(--hub-sub);
+}
+
+.fu-msg-type select {
+	width: auto;
+	min-width: 280px;
+}
+
+.fu-msg-lang {
+	margin-left: auto;
+}
+
+.fu-msg-text {
+	width: 100%;
+	padding: 12px 14px;
+	border: 1px solid #c7e6fa;
+	border-radius: 12px;
+	background: #fff;
+	font: inherit;
+	font-size: 14.5px;
+	line-height: 1.5;
+	resize: vertical;
+}
+
+@media (max-width: 760px) {
+	.fu-msg-type,
+	.fu-msg-type select {
+		width: 100%;
+		min-width: 0;
+	}
+
+	.fu-msg-type {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.fu-msg-lang {
+		margin-left: 0;
+		width: 100%;
+	}
+
+	.fu-msg .fu-log-row .hub-btn {
+		flex: 1 1 auto;
+		justify-content: center;
+	}
+}
+
+/* follow-up list: fit the three action buttons without a side scroll */
+@media (min-width: 761px) {
+	table.fu-t {
+		min-width: 0;
+	}
+
+	.fu-t th,
+	.fu-t td {
+		padding-left: 12px;
+		padding-right: 12px;
+	}
+
+	.fu-t .fu-note-c {
+		max-width: 170px;
+	}
+
+	.fu-t td.fu-acts .fu-ic {
+		padding: 0 10px;
+		margin-left: 3px;
+	}
+}
+
+.fu-t th {
+	white-space: normal;
+	line-height: 1.3;
+}
+
+.fu-tel {
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--hub-text) !important;
+}

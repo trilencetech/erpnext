@@ -30,6 +30,12 @@
 			<div class="si-f"><label>Title</label><input :value="doc.title || ''" readonly><div class="hint">Set by ERPNext</div></div>
 			<div class="si-f"><label>Reference Number</label><input v-model="inp.cheque_no" @change="recalc" placeholder="Cheque / UTR no"></div>
 			<div class="si-f"><label>Reference Date</label><input type="date" v-model="inp.cheque_date" @change="recalc"></div>
+			<div class="si-f" v-if="meta.gstins && meta.gstins.length"><label>Company GSTIN</label>
+				<select v-model="inp.company_gstin" @change="recalc" :disabled="meta.gstins.length === 1">
+					<option value="" v-if="meta.gstins.length > 1">— choose —</option>
+					<option v-for="g in meta.gstins" :key="g" :value="g">[[ g ]]</option>
+				</select>
+				<div class="hint">[[ meta.gstins.length === 1 ? 'The company\'s GSTIN, as ERPNext fills it in' : 'Needed when a GST account is used' ]]</div></div>
 		</div>
 	</div>
 
@@ -113,7 +119,7 @@
 				Hub: Hub, company: Hub.company(), editName: new URLSearchParams(location.search).get("name") || "", loadErr: "",
 				meta: { voucher_types: ["Journal Entry"], reference_types: [], accounts: [], customers: [], suppliers: [] },
 				// Only what the user types; party type, account type, exchange rate, totals and title come from ERPNext
-				inp: { voucher_type: "Journal Entry", posting_date: Hub.today(), cheque_no: "", cheque_date: "", user_remark: "", accounts: [blank(), blank()] },
+				inp: { voucher_type: "Journal Entry", posting_date: Hub.today(), cheque_no: "", cheque_date: "", user_remark: "", company_gstin: "", accounts: [blank(), blank()] },
 				doc: { accounts: [] }, rowMap: [], notes: [], error: "", busy: false, saving: false,
 			};
 		},
@@ -169,7 +175,7 @@
 				var i = this.inp, rows = i.accounts.filter(function (r) { return r.account; });
 				this.pendingMap = rows.map(function (r) { return r.key; });
 				return { name: this.editName || null, company: this.company, voucher_type: i.voucher_type, posting_date: i.posting_date,
-					cheque_no: i.cheque_no, cheque_date: i.cheque_date, user_remark: i.user_remark,
+					cheque_no: i.cheque_no, cheque_date: i.cheque_date, user_remark: i.user_remark, company_gstin: i.company_gstin || "",
 					accounts: rows.map(function (r) {
 						return { name: r.row, account: r.account, party: r.party, reference_type: r.reference_type, reference_name: r.reference_name,
 							debit_in_account_currency: r.debit_in_account_currency || 0,
@@ -205,14 +211,19 @@
 		},
 		mounted: function () {
 			var vm = this;
-			var meta = function () { return Hub.call("je_form_data", { company: vm.company }).then(function (m) { vm.meta = m; }); };
+			var meta = function () {
+				return Hub.call("je_form_data", { company: vm.company }).then(function (m) {
+					vm.meta = m;
+					if (!vm.inp.company_gstin && m.gstins && m.gstins.length === 1) vm.inp.company_gstin = m.gstins[0];
+				});
+			};
 			if (!vm.editName) return meta();
 			Hub.call("je_load", { name: vm.editName }).then(function (r) {
 				var x = r.inputs;
 				vm.company = x.company;
 				var sel = document.querySelector(".hub-company");
 				if (sel) sel.value = x.company;
-				["voucher_type", "posting_date", "cheque_no", "cheque_date", "user_remark"].forEach(function (f) { if (x[f] != null) vm.inp[f] = x[f]; });
+				["voucher_type", "posting_date", "cheque_no", "cheque_date", "user_remark", "company_gstin"].forEach(function (f) { if (x[f] != null) vm.inp[f] = x[f]; });
 				vm.inp.accounts = (x.accounts || []).map(function (a) {
 					return Object.assign(blank(), a, { key: key(), row: a.name, party: a.party || "" });
 				});

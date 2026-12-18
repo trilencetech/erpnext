@@ -5,7 +5,7 @@
 	<div class="hub-head">
 		<div>
 			<div class="hub-title">🔔 Payment Follow-up</div>
-			<div class="hub-subtitle">Customers who owe money from bills older than [[ days ]] days and have paid nothing in the last [[ days ]] days · [[ company ]]</div>
+			<div class="hub-subtitle">Customers with a bill older than [[ days ]] days still unpaid, fully or partly. They stay on the list until those bills are cleared · [[ company ]]</div>
 		</div>
 		<div style="display:flex;gap:8px;flex-wrap:wrap">
 			<button class="hub-btn" @click="exportCsv" :disabled="!shown.length">⬇ Export CSV</button>
@@ -19,7 +19,7 @@
 			<button v-for="d in dayOptions" :key="d" :class="{ on: days === d }" @click="setDays(d)">[[ d ]] days</button>
 		</div>
 		<select class="hub-input fu-sort" v-model="sortBy" title="Sort">
-			<option value="days">Longest without payment</option>
+			<option value="days">Oldest unpaid bill</option>
 			<option value="amount">Highest outstanding</option>
 			<option value="name">Customer name</option>
 		</select>
@@ -42,13 +42,13 @@
 	<div class="hub-card">
 		<div v-if="!res && !error" class="hub-loading">Loading…</div>
 		<div v-else-if="res && !shown.length" class="hub-empty"><div class="big">🎉</div>
-			[[ txt || filter !== 'all' ? 'No customer matches these filters.' : 'Nobody to chase: every customer with dues has paid in the last ' + days + ' days.' ]]</div>
+			[[ txt || filter !== 'all' ? 'No customer matches these filters.' : 'Nobody to chase: no bill older than ' + days + ' days is unpaid.' ]]</div>
 		<template v-else-if="res">
 		<div class="hub-table-wrap">
 			<table class="hub-table stack fu-t">
 				<thead><tr>
-					<th>Customer</th><th>Mobile</th><th class="num">Outstanding</th><th>Unpaid Bills</th><th>Last Payment</th>
-					<th class="num">Days</th><th>Last Note</th><th class="fu-act-h">Actions</th>
+					<th>Customer</th><th class="num">Outstanding</th><th>Bills older than [[ days ]] days</th><th>Last Payment</th>
+					<th class="num" title="Age of the oldest unpaid bill">Oldest Bill</th><th>Last Note</th><th class="fu-act-h">Actions</th>
 				</tr></thead>
 				<tbody>
 					<template v-for="r in paged">
@@ -57,23 +57,51 @@
 							<div class="fu-cust">
 								<span><a class="doc" :href="'/hub/master?m=customer&name=' + encodeURIComponent(r.customer)">[[ r.customer_name ]]</a>
 									<span class="small muted" v-if="r.customer_name !== r.customer"> · [[ r.customer ]]</span></span>
+								<a v-if="r.mobile" class="fu-tel" :href="'tel:' + tel(r.mobile)">📱 [[ r.mobile ]]</a>
 								<span v-if="r.reminder === 'due'" class="fu-pill due">🔔 [[ r.note.promise_days ? 'Promised ' + Hub.date(r.note.promise) + ' · ' + r.note.promise_days + 'd ago' : 'Promised today' ]]</span>
 								<span v-else-if="r.reminder === 'waiting'" class="fu-pill wait">⏳ Promised [[ Hub.date(r.note.promise) ]]</span>
 							</div>
 						</td>
-						<td data-label="Mobile"><a v-if="r.mobile" :href="'tel:' + tel(r.mobile)">[[ r.mobile ]]</a><span v-else class="muted">—</span></td>
 						<td data-label="Outstanding" class="num fu-out">[[ Hub.money(r.outstanding) ]]</td>
-						<td data-label="Unpaid Bills"><div>[[ r.bills || '—' ]]<span class="small muted" v-if="r.oldest"> · oldest [[ Hub.date(r.oldest) ]]</span></div></td>
+						<td :data-label="'Bills older than ' + days + ' days'"><div><b>[[ r.bills ]]</b> · [[ Hub.money(r.overdue) ]]<span class="small muted" v-if="r.oldest"><br>oldest [[ Hub.date(r.oldest) ]]</span></div></td>
 						<td data-label="Last Payment"><div v-if="r.last_receipt">[[ Hub.money(r.last_receipt_amount) ]]<span class="small muted"> · [[ Hub.date(r.last_receipt) ]]</span></div><span v-else class="muted">Never</span></td>
-						<td data-label="Days without payment" class="num"><span class="fu-days">[[ r.days_without ]]</span></td>
+						<td data-label="Oldest bill (days)" class="num"><span class="fu-days">[[ r.oldest_age ]]d</span></td>
 						<td data-label="Last Note"><div class="fu-note-c" v-if="r.note" :title="r.note.text"><b>[[ Hub.date(r.note.when) ]]</b> [[ r.note.text ]]</div><span v-else class="muted">—</span></td>
 						<td data-label="" class="fu-acts">
 							<a class="fu-ic txt" :href="ledger(r)" title="Customer ledger from the oldest unpaid bill">Ledger</a>
+							<button class="fu-ic txt log" :class="{ on: msgFor === r.customer }" @click="openMsg(r)" title="Reminder message">Message</button>
 							<button class="fu-ic txt log" :class="{ on: logFor === r.customer }" @click="openLog(r)" title="Log call">Log call</button>
 						</td>
 					</tr>
+					<tr v-if="msgFor === r.customer" :key="r.customer + '-msg'" class="fu-logrow">
+						<td colspan="7" data-label="">
+							<div class="fu-msg">
+								<div class="fu-msg-bar">
+									<label class="fu-msg-type">Message
+										<select class="hub-input" v-model="msgType" @change="rebuild(r)">
+											<option v-for="t in msgTypes(r)" :key="t.key" :value="t.key">[[ t.label ]][[ t.key === msgSuggested ? ' · suggested' : '' ]]</option>
+										</select>
+									</label>
+									<div class="hub-presets fu-msg-lang">
+										<button v-for="l in langs" :key="l.key" :class="{ on: msgLang === l.key }" @click="setLang(l.key, r)">[[ l.label ]]</button>
+									</div>
+								</div>
+								<textarea v-model="msgText" rows="9" class="fu-msg-text" @input="msgEdited = true"></textarea>
+								<div class="fu-log-row">
+									<span class="small muted" v-if="msgEdited">Edited · changing the message or language writes it again</span>
+									<span class="small muted" v-else>Filled with [[ r.customer_name ]]'s figures · you can edit before sending</span>
+									<span style="margin-left:auto"></span>
+									<button class="hub-btn" @click="msgFor = ''">Close</button>
+									<button class="hub-btn" @click="copyMsg">[[ copied ? '✓ Copied' : '📋 Copy' ]]</button>
+									<a class="hub-btn" v-if="r.mobile" :href="'sms:' + tel(r.mobile) + '?body=' + encodeURIComponent(msgText)">✉️ SMS</a>
+									<a class="hub-btn primary" v-if="r.mobile" :href="'https://wa.me/' + tel(r.mobile).replace(/\D/g, '') + '?text=' + encodeURIComponent(msgText)" target="_blank" rel="noopener">💬 WhatsApp</a>
+									<span class="small muted" v-if="!r.mobile">No mobile saved · copy the message to send it</span>
+								</div>
+							</div>
+						</td>
+					</tr>
 					<tr v-if="logFor === r.customer" :key="r.customer + '-log'" class="fu-logrow">
-						<td colspan="8" data-label="">
+						<td colspan="7" data-label="">
 							<div class="fu-log">
 								<textarea v-model="logText" rows="2" placeholder="What did they say? e.g. Will pay half on Monday"></textarea>
 								<div class="fu-log-row">
@@ -104,11 +132,14 @@
 {% endblock %}
 
 {% block hub_script %}
+<script src="/assets/erpnext/js/hub_reminders.js?v=20261218b"></script>
 <script>
 (function () {
 	var q = new URLSearchParams(location.search);
 	var stored = 60;
 	try { stored = parseInt(localStorage.getItem("hub_fu_days"), 10) || 60; } catch (e) { /* private mode */ }
+	var lang = "en";
+	try { lang = localStorage.getItem("hub_fu_lang") || "en"; } catch (e) { /* private mode */ }
 	new Vue({
 		el: "#fu",
 		delimiters: ["[[", "]]"],
@@ -116,6 +147,8 @@
 			Hub: Hub, company: Hub.company(), res: null, loading: false, error: "",
 			days: parseInt(q.get("days"), 10) || stored, dayOptions: [30, 45, 60, 90, 120],
 			txt: "", sortBy: "days", logFor: "", logText: "", logDate: "", logSaving: false,
+			msgFor: "", msgType: "gentle", msgSuggested: "", msgLang: lang, msgText: "", msgEdited: false, copied: false,
+			langs: HubReminders.LANGS,
 			filter: q.get("show") || "all", page: 1, size: 50,
 			filters: [{ key: "all", label: "All" }, { key: "due", label: "🔔 Promises due" }, { key: "waiting", label: "⏳ Waiting on promise" }, { key: "none", label: "Not called yet" }],
 		},
@@ -135,7 +168,7 @@
 					if (da !== db) return da - db;
 					if (by === "amount") return b.outstanding - a.outstanding;
 					if (by === "name") return String(a.customer_name).localeCompare(b.customer_name);
-					return b.days_without - a.days_without || b.outstanding - a.outstanding;
+					return b.oldest_age - a.oldest_age || b.outstanding - a.outstanding;
 				});
 			},
 		},
@@ -165,7 +198,7 @@
 				history.replaceState(null, "", "/hub/followup?days=" + d);
 				this.load();
 			},
-			sev: function (r) { return r.days_without >= 120 ? "sev-high" : (r.days_without >= 90 ? "sev-mid" : "sev-low"); },
+			sev: function (r) { return r.oldest_age >= 120 ? "sev-high" : (r.oldest_age >= 90 ? "sev-mid" : "sev-low"); },
 			tel: function (m) {
 				var d = String(m || "").replace(/[^\d+]/g, "");
 				return d.length === 10 ? "+91" + d : (d.length === 12 && d.indexOf("91") === 0 ? "+" + d : d);
@@ -177,15 +210,41 @@
 				if (from < start) start = (parseInt(from.slice(0, 4), 10) - 1) + "-04-01";
 				return "/hub/gl?" + new URLSearchParams({ type: "Customer", name: r.customer, range: "custom", from: start, to: this.res.today }).toString();
 			},
-			waLink: function (r) {
-				var num = this.tel(r.mobile).replace(/\D/g, "");
-				var msg = "Dear " + r.customer_name + ",\n\nThis is a gentle reminder from " + this.company + ". "
-					+ "Your outstanding balance with us is " + Hub.money(r.outstanding)
-					+ (r.bills ? " against " + r.bills + " bill" + (r.bills === 1 ? "" : "s") + " (oldest dated " + Hub.date(r.oldest) + ")" : "")
-					+ ".\n\nKindly arrange the payment at the earliest. Please ignore this message if already paid.\n\nThank you.";
-				return "https://wa.me/" + num + "?text=" + encodeURIComponent(msg);
+			// ── reminder message (ready-written wording, no AI service) ──
+			msgTypes: function (r) { return HubReminders.available(r); },
+			ctx: function () {
+				return { company: this.company, phone: this.res.company_phone || "", money: Hub.money, date: Hub.date };
 			},
-			openLog: function (r) { this.logFor = r.customer; this.logText = ""; this.logDate = ""; },
+			openMsg: function (r) {
+				if (this.msgFor === r.customer) { this.msgFor = ""; return; }
+				this.logFor = "";
+				this.msgFor = r.customer;
+				this.msgSuggested = HubReminders.suggest(r, this.res.today);
+				this.msgType = this.msgSuggested;
+				this.rebuild(r);
+			},
+			rebuild: function (r) {
+				this.msgText = HubReminders.build(r, this.msgType, this.msgLang, this.ctx());
+				this.msgEdited = false; this.copied = false;
+			},
+			setLang: function (l, r) {
+				this.msgLang = l;
+				try { localStorage.setItem("hub_fu_lang", l); } catch (e) { /* private mode */ }
+				this.rebuild(r);
+			},
+			copyMsg: function () {
+				var vm = this, text = vm.msgText;
+				var done = function () { vm.copied = true; setTimeout(function () { vm.copied = false; }, 2000); };
+				function fallback() {
+					var t = document.createElement("textarea");
+					t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+					document.body.appendChild(t); t.select();
+					try { document.execCommand("copy"); done(); } catch (e) { /* copy blocked */ }
+					document.body.removeChild(t);
+				}
+				if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, fallback); } else { fallback(); }
+			},
+			openLog: function (r) { this.msgFor = ""; this.logFor = r.customer; this.logText = ""; this.logDate = ""; },
 			saveLog: function (r) {
 				var vm = this;
 				vm.logSaving = true;
@@ -202,10 +261,10 @@
 						function (e) { vm.logSaving = false; vm.error = e.message; });
 			},
 			exportCsv: function () {
-				var head = ["Customer", "Customer ID", "Mobile", "Outstanding", "Unpaid Bills", "Oldest Bill", "Days Without Payment", "Last Payment Date", "Last Payment Amount", "Last Note", "Promised By"];
+				var head = ["Customer", "Customer ID", "Mobile", "Outstanding", "Old Bills", "Due On Old Bills", "Oldest Bill", "Oldest Bill Age (days)", "Last Payment Date", "Last Payment Amount", "Last Note", "Promised By"];
 				var esc = function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 				var lines = [head.join(",")].concat(this.shown.map(function (r) {
-					return [r.customer_name, r.customer, r.mobile, r.outstanding, r.bills, r.oldest, r.days_without, r.last_receipt || "",
+					return [r.customer_name, r.customer, r.mobile, r.outstanding, r.bills, r.overdue, r.oldest, r.oldest_age, r.last_receipt || "",
 						r.last_receipt_amount == null ? "" : r.last_receipt_amount, r.note ? r.note.when + " " + r.note.text : "", r.note && r.note.promise || ""].map(esc).join(",");
 				}));
 				var a = document.createElement("a");

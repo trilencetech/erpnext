@@ -781,7 +781,7 @@ def pe_form_data(company):
 # currency, exchange rate — what the desk form does when an account is picked); the entry is then
 # validated by Journal Entry's own code (company-currency amounts, totals, difference, remarks …).
 
-JE_INPUTS = ("voucher_type", "posting_date", "cheque_no", "cheque_date", "user_remark")
+JE_INPUTS = ("voucher_type", "posting_date", "cheque_no", "cheque_date", "user_remark", "company_gstin")
 JE_ROW_INPUTS = ("account", "party", "debit_in_account_currency", "credit_in_account_currency", "cost_center",
                  "reference_type", "reference_name")
 
@@ -803,6 +803,12 @@ def _je_from_inputs(data):
 			doc.set(f, data[f] if data[f] != "" else None)
 	doc.voucher_type = doc.voucher_type or "Journal Entry"
 	doc.posting_date = doc.posting_date or nowdate()
+	# India Compliance needs the Company GSTIN when a GST account is used; like its desk form script,
+	# a company with a single GSTIN gets it filled in, otherwise the user picks one
+	if doc.meta.has_field("company_gstin") and not doc.company_gstin:
+		gstins = _company_gstins(company)
+		if len(gstins) == 1:
+			doc.company_gstin = gstins[0]
 
 	default_cc = frappe.get_cached_value("Company", company, "cost_center")
 	existing = {r.name: r for r in doc.get("accounts")} if not doc.is_new() else {}
@@ -837,9 +843,18 @@ def _je_from_inputs(data):
 	return doc
 
 
+def _company_gstins(company):
+	"""The company's GSTINs, as India Compliance offers them on the desk form (get_gstin_options)."""
+	try:
+		from india_compliance.gst_india.utils import get_gstin_list
+	except ImportError:
+		return []
+	return get_gstin_list(company) or []
+
+
 def _je_out(doc):
 	d = doc.as_dict(convert_dates_to_str=True)
-	keep = ("name", "company", "voucher_type", "posting_date", "cheque_no", "cheque_date", "user_remark", "title",
+	keep = ("name", "company", "voucher_type", "posting_date", "cheque_no", "cheque_date", "user_remark", "title", "company_gstin",
 	        "total_debit", "total_credit", "difference", "total_amount_in_words", "remark", "docstatus")
 	out = {k: d.get(k) for k in keep}
 	out["accounts"] = [{k: r.get(k) for k in ("account", "account_type", "account_currency", "party_type", "party", "debit", "credit",
@@ -883,6 +898,7 @@ def je_form_data(company):
 	_check_company(company)
 	return dict(
 		voucher_types=[v for v in (frappe.get_meta("Journal Entry").get_options("voucher_type") or "").split("\n") if v],
+		gstins=_company_gstins(company),
 		reference_types=[v for v in (frappe.get_meta("Journal Entry Account").get_options("reference_type") or "").split("\n") if v],
 		accounts=frappe.get_list("Account", filters={"company": company, "is_group": 0, "disabled": 0},
 		                         fields=["name", "account_type"], order_by="name asc", limit_page_length=0),
@@ -1773,6 +1789,10 @@ def _followup_notes(company, parties):
 
 
 def _followup_rows(company, days):
+	"""Customers with a bill dated N days ago or earlier that is still unpaid (fully or partly).
+	A part payment does not take them off the list: they stay until every such bill is cleared.
+	Bills and their balances come from ERPNext's Payment Ledger, grouped per bill (against voucher)
+	as the Accounts Receivable report does, so opening balances booked by Journal Entry count too."""
 	from frappe.utils import add_days, date_diff
 
 	if not company or not frappe.db.exists("Company", company):
@@ -1783,31 +1803,46 @@ def _followup_rows(company, days):
 	today = getdate(nowdate())
 	cutoff = getdate(add_days(today, -days))
 
-	ple = frappe.db.sql(
-		"""select party, sum(amount) as balance,
-			min(case when amount > 0 then posting_date end) as first_debit,
-			max(case when voucher_type in ('Payment Entry', 'Journal Entry') and amount < 0 then posting_date end) as last_receipt
+	bills = frappe.db.sql(
+		"""select party, against_voucher_type, against_voucher_no, sum(amount) as outstanding,
+			min(case when voucher_no = against_voucher_no then posting_date end) as bill_date,
+			max(due_date) as due_date
 		from `tabPayment Ledger Entry`
 		where company = %s and party_type = 'Customer' and account_type = 'Receivable' and delinked = 0
-		group by party having sum(amount) > 0.5""",
+		group by party, against_voucher_type, against_voucher_no
+		having abs(sum(amount)) > 0.005""",
 		company, as_dict=True)
-	if not ple:
+	if not bills:
 		return days, cutoff, []
-	parties = [r.party for r in ple]
 
-	inv = {r.customer: r for r in frappe.get_list(
-		"Sales Invoice",
-		fields=["customer", "count(name) as bills", "min(posting_date) as oldest", "min(due_date) as oldest_due"],
-		filters={"company": company, "docstatus": 1, "outstanding_amount": [">", 0.005], "customer": ["in", parties]},
-		group_by="customer", order_by="customer asc")}
+	per = {}
+	for b in bills:
+		p = per.setdefault(b.party, frappe._dict(balance=0, overdue=0, bills=0, open_bills=0, oldest=None, oldest_due=None))
+		p.balance += flt(b.outstanding)
+		if flt(b.outstanding) <= 0.005 or not b.bill_date:
+			continue  # an advance / credit note waiting to be allocated
+		p.open_bills += 1
+		bd = getdate(b.bill_date)
+		if bd <= cutoff:
+			p.overdue += flt(b.outstanding)
+			p.bills += 1
+		if not p.oldest or bd < p.oldest:
+			p.oldest, p.oldest_due = bd, getdate(b.due_date) if b.due_date else None
+	parties = list(per)
+
+	last_rcpt = {r.party: getdate(r.last) for r in frappe.db.sql(
+		"""select party, max(posting_date) as last from `tabPayment Ledger Entry`
+		where company = %s and party_type = 'Customer' and account_type = 'Receivable' and delinked = 0
+		and amount < 0 and voucher_type in ('Payment Entry', 'Journal Entry') group by party""",
+		company, as_dict=True) if r.last}
 	notes = _followup_notes(company, parties)
 
 	rows = []
-	for r in ple:
-		i = inv.get(r.party)
-		oldest = getdate(i.oldest) if i and i.oldest else (getdate(r.first_debit) if r.first_debit else None)
-		last = getdate(r.last_receipt) if r.last_receipt else None
-		note = notes.get(r.party)
+	for party, p in per.items():
+		if p.balance <= 0.5:
+			continue  # advances / credit notes already cover what is owed
+		last = last_rcpt.get(party)
+		note = notes.get(party)
 
 		# a promise to pay: a reminder from the promised day until a newer note or a payment after the call
 		reminder = None
@@ -1818,17 +1853,18 @@ def _followup_rows(company, days):
 				reminder = "due" if promise <= today else "waiting"
 				note["promise_days"] = date_diff(today, promise)
 
-		on_list = oldest and oldest <= cutoff and not (last and last >= cutoff)
-		if not on_list and reminder != "due":
+		if not p.bills and reminder != "due":
 			continue
-		since = max(d for d in (oldest, last) if d) if (oldest or last) else today
 		if note:
 			note.pop("at", None)
 		rows.append(frappe._dict(
-			customer=r.party, outstanding=flt(r.balance, 2), bills=i.bills if i else 0,
-			oldest=str(oldest) if oldest else None, oldest_due=str(i.oldest_due) if i and i.oldest_due else None,
-			oldest_age=date_diff(today, oldest) if oldest else 0, last_receipt=str(last) if last else None,
-			days_without=date_diff(today, since), note=note, reminder=reminder,
+			customer=party, outstanding=flt(p.balance, 2), overdue=flt(p.overdue, 2), bills=p.bills,
+			open_bills=p.open_bills, oldest=str(p.oldest) if p.oldest else None,
+			oldest_due=str(p.oldest_due) if p.oldest_due else None,
+			oldest_age=date_diff(today, p.oldest) if p.oldest else 0,
+			last_receipt=str(last) if last else None,
+			days_without=date_diff(today, max(d for d in (p.oldest, last) if d)) if (p.oldest or last) else 0,
+			note=note, reminder=reminder,
 		))
 	if not rows:
 		return days, cutoff, []
@@ -1859,14 +1895,19 @@ def _followup_rows(company, days):
 		         last_receipt_amount=last_amt.get(r.customer))
 	# promises due first (the oldest promise first), then the longest without payment
 	rows.sort(key=lambda r: (0 if r.reminder == "due" else 1, -(r.note or {}).get("promise_days", 0) if r.reminder == "due" else 0,
-	                         -r.days_without, -r.outstanding))
+	                         -r.oldest_age, -r.outstanding))
 	return days, cutoff, rows
 
 
 @frappe.whitelist()
 def followup_list(company, days=60):
 	days, cutoff, rows = _followup_rows(company, days)
-	return dict(rows=rows, days=days, cutoff=str(cutoff), company=company, today=nowdate(),
+	# the company's phone, signed under reminder messages (Company phone, else its address phone)
+	phone = frappe.get_cached_value("Company", company, "phone_no")
+	if not phone:
+		addr = _address_rows("Company", company)
+		phone = addr[0].get("phone") if addr else ""
+	return dict(rows=rows, days=days, cutoff=str(cutoff), company=company, today=nowdate(), company_phone=phone or "",
 	            total=flt(sum(r.outstanding for r in rows), 2), options=FOLLOWUP_DAYS,
 	            due=sum(1 for r in rows if r.reminder == "due"))
 

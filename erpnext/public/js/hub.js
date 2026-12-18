@@ -331,7 +331,7 @@
 			bell.classList.toggle("has", !!due);
 			bell.classList.toggle("some", !!n);
 			bell.title = (due ? due + " promised payment" + (due === 1 ? " is" : "s are") + " due — call back · " : "")
-				+ (n ? n + " customer" + (n === 1 ? "" : "s") + " to call · no payment in " + days + " days · "
+				+ (n ? n + " customer" + (n === 1 ? "" : "s") + " to call · bills unpaid over " + days + " days · "
 				+ Hub.money(total) + " outstanding" : "Payment follow-up: nobody to call");
 		}
 	}
