@@ -675,7 +675,7 @@ var fsx = {
 			var vurl = fsx.voucher_url(e.voucher_type, e.voucher_no);
 			return `<tr class="${i % 2 ? "alt" : ""}">
 				<td class="muted nowrap">${fsx.dmy(e.posting_date)}</td>
-				<td><a href="${vurl}" target="_blank" class="name">${fsx.esc(e.voucher_no)}</a><span class="fsx-vt ${cls}">${fsx.esc(label)}</span></td>
+				<td><a href="${vurl}" ${vurl.indexOf("/hub/") === 0 ? "" : 'target="_blank"'} class="name">${fsx.esc(e.voucher_no)}</a><span class="fsx-vt ${cls}">${fsx.esc(label)}</span></td>
 				<td>${fsx.esc(fsx.clean(e.against, d.abbr)) || "—"}</td>
 				<td class="num dr">${e.debit ? fsx.amt(e.debit) : ""}</td>
 				<td class="num cr">${e.credit ? fsx.amt(e.credit) : ""}</td>

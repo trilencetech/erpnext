@@ -720,6 +720,22 @@ def pe_save(doc, submit=0):
 	return _run_save(_pe_from_inputs(doc), submit)
 
 
+@frappe.whitelist(methods=["POST"])
+def pe_change_date(name, posting_date):
+	"""New Posting Date on a submitted Payment Entry: an ordinary save of the submitted document,
+	so ERPNext's own update-after-submit checks run and PaymentEntry.on_update_after_submit
+	re-posts the GL and Payment Ledger entries on the new date."""
+	pe = frappe.get_doc("Payment Entry", name)
+	if pe.docstatus != 1:
+		frappe.throw(_("Only a submitted Payment Entry's date can be changed here."))
+	pe.check_permission("write")
+	if getdate(posting_date) == getdate(pe.posting_date):
+		return str(pe.posting_date)
+	pe.posting_date = getdate(posting_date)
+	pe.save()
+	return str(pe.posting_date)
+
+
 @frappe.whitelist()
 def pe_outstanding(company, party_type, party, payment_type, posting_date=None):
 	"""Outstanding invoices of the party, from ERPNext's get_outstanding_reference_documents."""

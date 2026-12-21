@@ -214,6 +214,12 @@ class PaymentEntry(AccountsController):
         if self.flags.get("ignore_reposting_on_reconciliation"):
             return
 
+        # Posting Date is editable after submit on this fork: the ledgers must follow it
+        before = self.get_doc_before_save()
+        if before and getdate(before.posting_date) != getdate(self.posting_date):
+            self.repost_for_new_posting_date(before.posting_date)
+            return
+
         self.needs_repost = self.check_if_fields_updated(
             fields_to_check=[], child_tables={
                 "references": [], "taxes": [], "deductions": []}
@@ -221,6 +227,27 @@ class PaymentEntry(AccountsController):
         if self.needs_repost:
             self.validate_for_repost()
             self.repost_accounting_entries()
+
+    def repost_for_new_posting_date(self, old_date):
+        """Move a submitted Payment Entry's GL and Payment Ledger entries to its new Posting Date.
+
+        Same steps ERPNext's Repost Accounting Ledger takes for a Payment Entry (start_repost):
+        reverse the existing entries, then post them again. The reversal checks the old date and
+        the new posting checks the new one (frozen accounts, closed periods, fiscal year).
+        Amounts and allocations do not change, so invoice outstanding stays the same."""
+        from frappe.utils import formatdate
+
+        from erpnext.accounts.utils import get_fiscal_year
+
+        get_fiscal_year(self.posting_date, company=self.company)  # throws when no fiscal year covers it
+        self.make_gl_entries(cancel=1)
+        self.make_gl_entries()
+        self.add_comment(
+            "Info",
+            _("Posting Date changed from {0} to {1}; ledger entries re-posted.").format(
+                formatdate(old_date), formatdate(self.posting_date)
+            ),
+        )
 
     def set_liability_account(self):
         # Auto setting liability account should only be done during 'draft' status

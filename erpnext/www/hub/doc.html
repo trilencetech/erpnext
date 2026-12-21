@@ -58,6 +58,7 @@
 			<button v-if="retUrl" class="hub-btn" @click="openQuick">⚡ Quick [[ noteLabel ]]</button>
 			<a v-if="payUrl" class="hub-btn primary" :href="payUrl">💰 [[ d.dt === 'sales-invoice' ? 'Receive Payment' : 'Make Payment' ]]</a>
 			<button v-if="d.can_submit" class="hub-btn primary" @click="submit" :disabled="submitting">[[ submitting ? 'Submitting…' : '✅ Submit' ]]</button>
+			<button v-if="d.dt === 'payment-entry' && d.docstatus === 1 && d.can_write" class="hub-btn" @click="openRedate">📅 Change Date</button>
 			<a class="hub-btn soft" :href="d.desk_url" target="_blank">[[ d.can_write ? '✏️ Edit in ERPNext' : '🖥️ Open in ERPNext' ]]</a>
 		</div>
 
@@ -241,6 +242,21 @@
 		</div>
 	</template>
 
+	<!-- New Posting Date for a submitted Payment Entry (ERPNext re-posts its ledger entries on the new date) -->
+	<div v-if="redate.open" class="hub-modal" @click.self="redate.open = false">
+		<div class="hub-modal-box" style="max-width:440px">
+			<div class="hub-modal-t">📅 Change Posting Date — [[ d.name ]]</div>
+			<div class="si-msg warn" style="margin:8px 0 14px">Now dated <b>[[ Hub.date(d.posting_date) ]]</b>. The ledger and Payment Ledger entries move to the new date; amounts and the bills it pays stay the same.</div>
+			<div class="si-f"><label>New Posting Date <span class="req">*</span></label><input type="date" v-model="redate.date"></div>
+			<div v-if="redate.err" class="si-msg err" style="margin-top:12px">⚠️ [[ redate.err ]]</div>
+			<div class="hub-modal-a">
+				<button class="hub-btn" @click="redate.open = false" :disabled="redate.busy">Cancel</button>
+				<button class="hub-btn primary" @click="saveRedate" :disabled="redate.busy || !redate.date || redate.date === d.posting_date">
+					[[ redate.busy ? 'Updating…' : 'Update Date' ]]</button>
+			</div>
+		</div>
+	</div>
+
 	<!-- Quick Credit / Debit Note (same fields as the desk dialog; created by the existing quick-note function) -->
 	<div v-if="quick.open" class="hub-modal" @click.self="quick.open = false">
 		<div class="hub-modal-box" style="max-width:560px">
@@ -275,7 +291,8 @@ new Vue({
 	el: "#doc",
 	delimiters: ["[[", "]]"],
 	data: { Hub: Hub, d: null, err: "", format: "", submitting: false, submitErr: "",
-		quick: { open: false, date: "", amount: "", reason: "", busy: false, err: "" } },
+		quick: { open: false, date: "", amount: "", reason: "", busy: false, err: "" },
+		redate: { open: false, date: "", busy: false, err: "" } },
 	computed: {
 		formatList: function () {
 			var l = this.d.formats.slice();
@@ -340,6 +357,15 @@ new Vue({
 			            : "erpnext.accounts.doctype.purchase_invoice.purchase_invoice.create_quick_debit_note", args)
 				.then(function (name) { location.href = Hub.url.doc(vm.d.dt, name); })
 				.catch(function (e) { vm.quick.busy = false; vm.quick.err = e.message; });
+		},
+		openRedate: function () { this.redate = { open: true, date: this.d.posting_date, busy: false, err: "" }; },
+		// saves the submitted Payment Entry with the new date (ERPNext's update after submit)
+		saveRedate: function () {
+			var vm = this;
+			vm.redate.busy = true; vm.redate.err = "";
+			Hub.post("pe_change_date", { name: vm.d.name, posting_date: vm.redate.date })
+				.then(function () { vm.redate.open = false; vm.redate.busy = false; return vm.load(); })
+				.catch(function (e) { vm.redate.busy = false; vm.redate.err = e.message; });
 		},
 		refUrl: function (doctype, name) {
 			var dt = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note",

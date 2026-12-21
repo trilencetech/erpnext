@@ -80,7 +80,7 @@
 					<tr v-for="(r, i) in rows" :key="i" :class="'gl-' + r.kind">
 						<template v-if="r.kind === 'entry'">
 							<td data-label="Date">[[ Hub.date(r.posting_date) ]]</td>
-							<td class="lead"><div><a class="doc" :href="vurl(r)" target="_blank">[[ r.voucher_no ]]</a></div><span class="vt" :class="{ cn: r.is_cn }">[[ r.is_cn ? 'Credit Note' : r.voucher_type ]]</span></td>
+							<td class="lead"><div><a class="doc" :href="vurl(r)" :target="vurl(r).indexOf('/hub/') === 0 ? null : '_blank'">[[ r.voucher_no ]]</a></div><span class="vt" :class="{ cn: r.is_cn }">[[ r.is_cn ? 'Credit Note' : r.voucher_type ]]</span></td>
 							<td data-label="Against">[[ r.against || '—' ]]</td>
 							<td data-label="Debit" class="num dr">[[ r.debit ? Hub.money(r.debit) : '' ]]</td>
 							<td data-label="Credit" class="num cr">[[ r.credit ? Hub.money(r.credit) : '' ]]</td>
@@ -213,7 +213,8 @@
 			},
 			drcr: function (v) { return v > 0 ? "Dr" : (v < 0 ? "Cr" : ""); },
 			vurl: function (r) {
-				var hub = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note" }[r.voucher_type];
+				var hub = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note",
+					"Payment Entry": "payment-entry", "Journal Entry": "journal-entry" }[r.voucher_type];
 				return hub ? Hub.url.doc(hub, r.voucher_no) : "/app/" + frappe.router.slug(r.voucher_type) + "/" + encodeURIComponent(r.voucher_no);
 			},
 			// Rows exactly as the General Ledger report returns them; Opening / Total / Closing rows are only labelled
