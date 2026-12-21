@@ -21,7 +21,7 @@
 
 {% block head_include %}
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261218z">
+<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261221a">
 {% block hub_head %}{% endblock %}
 {% endblock %}
 
@@ -57,7 +57,7 @@
 			<nav class="hub-nav">
 				<a href="/hub" class="{{ 'on' if active == 'dashboard' }}"><span class="e">🏠</span>Dashboard</a>
 				<a href="/hub/followup" class="{{ 'on' if active == 'followup' }}"><span class="e">🔔</span>Payment Follow-up<b class="hub-nav-count" data-fu-count hidden></b></a>
-				<div class="hub-dd{{ ' on' if active in ('sales-invoice', 'purchase-invoice', 'delivery-note') }}">
+				<div class="hub-dd{{ ' on' if active in ('sales-invoice', 'purchase-invoice', 'purchase-receipt', 'delivery-note') }}">
 					<button type="button" class="hub-dd-b" aria-haspopup="true" aria-expanded="false"><span
 							class="e">🧾</span>Invoices<span class="car"></span></button>
 					<div class="hub-dd-m">
@@ -65,6 +65,8 @@
 								class="e">🧾</span><span>Sales Invoice</span></a>
 						<a href="/hub/list?dt=purchase-invoice" class="{{ 'on' if active == 'purchase-invoice' }}"><span
 								class="e">📦</span><span>Purchase Invoice</span></a>
+						<a href="/hub/list?dt=purchase-receipt" class="{{ 'on' if active == 'purchase-receipt' }}"><span
+								class="e">📥</span><span>Purchase Receipt</span></a>
 						<a href="/hub/list?dt=delivery-note" class="{{ 'on' if active == 'delivery-note' }}"><span
 								class="e">🚚</span><span>Delivery Note</span></a>
 					</div>
@@ -171,6 +173,6 @@
 	<!-- csrf_token -->
 	<script>window.HUB_BOOT = {{ hub_boot | json }};</script>
 	<script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
-	<script src="/assets/erpnext/js/hub.js?v=20261218z"></script>
+	<script src="/assets/erpnext/js/hub.js?v=20261221a"></script>
 	{% block hub_script %}{% endblock %}
 	{% endblock %}

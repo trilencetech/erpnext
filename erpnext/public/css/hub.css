@@ -4724,3 +4724,16 @@ table.fu-t {
 
 /* Home Screen app: items only for the full-screen app */
 html:not(.hub-app) .hub-app-only { display: none !important; }
+
+/* Purchase Receipt: 📦 Add Rolls dialog */
+.pr-step { margin: 16px 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #2D82B5; }
+.pr-rolls { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; max-height: 300px; overflow-y: auto; padding: 2px 2px 6px; }
+.pr-rolls label { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.pr-rolls label span { font-size: 11px; font-weight: 700; color: #64748b; }
+.pr-rolls input { height: 40px; padding: 0 10px; border: 1.5px solid #BCE6FF; border-radius: 9px; font-size: 15px; font-weight: 700; text-align: right; background: #f5fbff; color: #0f202a; width: 100%; }
+.pr-rolls input:focus { outline: none; border-color: #2D82B5; background: #fff; box-shadow: 0 0 0 3px rgba(83, 166, 216, .25); }
+.pr-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: linear-gradient(135deg, #eef8ff, #f4fbff); border: 1px solid #BCE6FF; }
+.pr-sum div { display: flex; flex-direction: column; gap: 2px; }
+.pr-sum span { font-size: 11px; color: #64748b; font-weight: 600; }
+.pr-sum b { font-size: 16px; color: #015C92; }
+@media (max-width: 600px) { .pr-sum { grid-template-columns: repeat(2, 1fr); } }

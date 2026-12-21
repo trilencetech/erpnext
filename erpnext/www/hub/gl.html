@@ -213,7 +213,7 @@
 			},
 			drcr: function (v) { return v > 0 ? "Dr" : (v < 0 ? "Cr" : ""); },
 			vurl: function (r) {
-				var hub = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note",
+				var hub = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note", "Purchase Receipt": "purchase-receipt",
 					"Payment Entry": "payment-entry", "Journal Entry": "journal-entry" }[r.voucher_type];
 				return hub ? Hub.url.doc(hub, r.voucher_no) : "/app/" + frappe.router.slug(r.voucher_type) + "/" + encodeURIComponent(r.voucher_no);
 			},

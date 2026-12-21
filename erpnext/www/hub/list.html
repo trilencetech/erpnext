@@ -71,11 +71,12 @@
 					{% if dt in ('sales-invoice', 'purchase-invoice') %}<th>Due</th>{% endif %}
 					{% if dt == 'purchase-invoice' %}<th>Supplier Bill</th>{% endif %}
 					{% if dt == 'delivery-note' %}<th>Vehicle / LR</th>{% endif %}
+					{% if dt == 'purchase-receipt' %}<th>Supplier DN</th><th>Vehicle / LR</th>{% endif %}
 					{% if dt == 'payment-entry' %}<th>Type</th><th>Mode</th><th>Reference No</th>{% endif %}
 					{% if dt == 'journal-entry' %}<th>Voucher Type</th><th>Cheque / Ref No</th>{% endif %}
 					<th class="num">Amount</th>
 					{% if dt in ('sales-invoice', 'purchase-invoice') %}<th class="num">Outstanding</th>{% endif %}
-					{% if dt == 'delivery-note' %}<th>Billed</th>{% endif %}
+					{% if dt in ('delivery-note', 'purchase-receipt') %}<th>Billed</th>{% endif %}
 					<th>Status</th>
 				</tr></thead>
 				<tbody>
@@ -97,6 +98,8 @@
 						{% endif %}
 						{% if dt == 'purchase-invoice' %}<td data-label="Supplier Bill">[[ r.bill_no || '—' ]]</td>{% endif %}
 						{% if dt == 'delivery-note' %}<td data-label="Vehicle / LR">[[ [r.vehicle_no, r.lr_no].filter(Boolean).join(' · ') || '—' ]]</td>{% endif %}
+						{% if dt == 'purchase-receipt' %}<td data-label="Supplier DN">[[ r.supplier_delivery_note || '—' ]]</td>
+						<td data-label="Vehicle / LR">[[ [r.vehicle_no, r.lr_no].filter(Boolean).join(' · ') || '—' ]]</td>{% endif %}
 						{% if dt == 'payment-entry' %}
 						<td data-label="Type"><span class="hub-dir" :class="r.payment_type === 'Receive' ? 'in' : (r.payment_type === 'Pay' ? 'out' : 'int')">[[ r.payment_type ]]</span></td>
 						<td data-label="Mode">[[ r.mode_of_payment || '—' ]]</td>
@@ -110,7 +113,7 @@
 						{% if dt in ('sales-invoice', 'purchase-invoice') %}
 						<td data-label="Outstanding" class="num" :style="r.outstanding_amount > 0 ? 'color:#be123c;font-weight:700' : 'color:#94a3b8'">[[ r.docstatus === 1 ? Hub.money(r.outstanding_amount) : '—' ]]</td>
 						{% endif %}
-						{% if dt == 'delivery-note' %}
+						{% if dt in ('delivery-note', 'purchase-receipt') %}
 						<td data-label="Billed"><span><span class="hub-prog"><i :style="'width:' + Math.min(100, r.per_billed || 0) + '%'"></i></span><span class="small">[[ Math.round(r.per_billed || 0) ]]%</span></span></td>
 						{% endif %}
 						<td data-label="Status" class="hub-hide-phone"><span class="hub-badge" :class="Hub.status(r.status, r.docstatus)">[[ r.status || 'Draft' ]]</span></td>

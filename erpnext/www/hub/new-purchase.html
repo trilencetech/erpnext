@@ -2,7 +2,8 @@
 
 {% block hub_content %}
 <div id="pi" v-cloak>
-	<a class="hub-back" :href="editName ? Hub.url.doc('purchase-invoice', editName) : (retAgainst ? Hub.url.doc('purchase-invoice', retAgainst) : '/hub/list?dt=purchase-invoice')">← [[ editName || retAgainst || 'Purchase Invoices' ]]</a>
+	<a class="hub-back" :href="editName ? Hub.url.doc('purchase-invoice', editName) : (retAgainst ? Hub.url.doc('purchase-invoice', retAgainst) : (fromReceipt ? Hub.url.doc('purchase-receipt', fromReceipt) : '/hub/list?dt=purchase-invoice'))">← [[ editName || retAgainst || fromReceipt || 'Purchase Invoices' ]]</a>
+	<div v-if="fromReceipt && !loadErr" class="si-msg warn">📥 From Purchase Receipt <a :href="Hub.url.doc('purchase-receipt', fromReceipt)"><b>[[ fromReceipt ]]</b></a> — the rows not yet invoiced, as ERPNext maps them. Enter the supplier's bill number and date.</div>
 	<div v-if="loadErr" class="hub-card hub-empty"><div class="big">🔒</div>[[ loadErr ]]</div>
 	<template v-else>
 
@@ -174,6 +175,7 @@
 			return {
 				Hub: Hub, company: Hub.company(), editName: new URLSearchParams(location.search).get("name") || "", loadErr: "",
 				retAgainst: new URLSearchParams(location.search).get("return_against") || "",
+				fromReceipt: new URLSearchParams(location.search).get("from_receipt") || "",
 				meta: { suppliers: [], items: [], templates: [], tax_categories: [] },
 				// Only what the user types; everything else comes back from ERPNext
 				inp: { supplier: "", posting_date: Hub.today(), set_posting_time: false, due_date: "", bill_no: "", bill_date: "",
@@ -254,9 +256,11 @@
 		mounted: function () {
 			var vm = this;
 			var meta = function () { return Hub.call("pi_form_data", { company: vm.company }).then(function (m) { vm.meta = m; }); };
-			if (!vm.editName && !vm.retAgainst) return meta();
-			// Editing a draft, or a new Debit Note mapped by ERPNext from the original invoice
-			Hub.call(vm.editName ? "pi_load" : "pi_return_load", { name: vm.editName || vm.retAgainst }).then(function (r) {
+			if (!vm.editName && !vm.retAgainst && !vm.fromReceipt) return meta();
+			// Editing a draft, a new Debit Note mapped by ERPNext from the original invoice, or a new
+			// invoice mapped from a Purchase Receipt (ERPNext's make_purchase_invoice)
+			var method = vm.editName ? "pi_load" : (vm.retAgainst ? "pi_return_load" : "pi_receipt_load");
+			Hub.call(method, { name: vm.editName || vm.retAgainst || vm.fromReceipt }).then(function (r) {
 				var x = r.inputs, inp = vm.inp;
 				vm.company = x.company;
 				var sel = document.querySelector(".hub-company");
@@ -269,8 +273,10 @@
 				if (!inp.items.length) inp.items = [blankItem()];
 				vm.doc = r.doc; vm.rowMap = inp.items.filter(function (it) { return it.item_code; }).map(function (it) { return it.key; });
 				meta();
-			}, function () { vm.loadErr = vm.editName ? "This draft could not be opened for editing. It may already be submitted, or you may not have permission."
-				: "A Debit Note could not be started for " + vm.retAgainst + ". It must be a submitted Purchase Invoice you can access."; });
+				if (vm.fromReceipt) vm.recalc();
+			}, function (e) { vm.loadErr = vm.editName ? "This draft could not be opened for editing. It may already be submitted, or you may not have permission."
+				: (vm.retAgainst ? "A Debit Note could not be started for " + vm.retAgainst + ". It must be a submitted Purchase Invoice you can access."
+				: "A Purchase Invoice could not be started from " + vm.fromReceipt + ". " + ((e && e.message) || "")); });
 		},
 	});
 })();

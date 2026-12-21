@@ -18,10 +18,10 @@
 			<div class="amt">
 				<div class="k">Grand Total</div>
 				<div class="v">[[ Hub.money(d.rounded_total) ]]</div>
-				<div class="o" v-if="d.dt !== 'delivery-note' && d.docstatus === 1" :style="d.outstanding > 0 ? 'color:#be123c' : 'color:#047857'">
+				<div class="o" v-if="!stockDoc && d.docstatus === 1" :style="d.outstanding > 0 ? 'color:#be123c' : 'color:#047857'">
 					[[ d.outstanding > 0 ? 'Outstanding ' + Hub.money(d.outstanding) : (d.outstanding < 0 ? 'Credit ' + Hub.money(-d.outstanding) : '✓ Fully settled') ]]
 				</div>
-				<div class="o" v-if="d.dt === 'delivery-note'" style="color:#475569">Billed [[ Math.round(d.per_billed) ]]%</div>
+				<div class="o" v-if="stockDoc" style="color:#475569">Billed [[ Math.round(d.per_billed) ]]%</div>
 			</div>
 		</div>
 		<div v-else class="hub-card hub-dochead">
@@ -56,6 +56,7 @@
 			<a v-if="d.docstatus === 0 && d.can_write && editUrl" class="hub-btn" :href="editUrl">✏️ Edit in Hub</a>
 			<a v-if="retUrl" class="hub-btn" :href="retUrl">↩ [[ noteLabel ]]</a>
 			<button v-if="retUrl" class="hub-btn" @click="openQuick">⚡ Quick [[ noteLabel ]]</button>
+			<a v-if="invoiceUrl" class="hub-btn primary" :href="invoiceUrl">🧾 Make Purchase Invoice</a>
 			<a v-if="payUrl" class="hub-btn primary" :href="payUrl">💰 [[ d.dt === 'sales-invoice' ? 'Receive Payment' : 'Make Payment' ]]</a>
 			<button v-if="d.can_submit" class="hub-btn primary" @click="submit" :disabled="submitting">[[ submitting ? 'Submitting…' : '✅ Submit' ]]</button>
 			<button v-if="entry && d.docstatus === 1 && d.can_write && d.date_editable !== false" class="hub-btn" @click="openRedate">📅 Change Date</button>
@@ -68,7 +69,8 @@
 					<div class="hub-facts">
 						<div><div class="k">Date</div><div class="v">[[ Hub.date(d.posting_date) ]]</div></div>
 						<div v-if="d.due_date"><div class="k">Due Date</div><div class="v" :style="overdue ? 'color:#be123c' : ''">[[ Hub.date(d.due_date) ]]</div></div>
-						<div v-if="d.bill_no"><div class="k">Supplier Bill</div><div class="v">[[ d.bill_no ]] <span class="muted small" v-if="d.bill_date">· [[ Hub.date(d.bill_date) ]]</span></div></div>
+						<div v-if="d.supplier_dn"><div class="k">Supplier Delivery Note</div><div class="v">[[ d.supplier_dn ]]</div></div>
+							<div v-if="d.bill_no"><div class="k">Supplier Bill</div><div class="v">[[ d.bill_no ]] <span class="muted small" v-if="d.bill_date">· [[ Hub.date(d.bill_date) ]]</span></div></div>
 						<div v-if="d.po_no"><div class="k">Customer PO</div><div class="v">[[ d.po_no ]]</div></div>
 						<div v-if="d.vehicle_no"><div class="k">Vehicle</div><div class="v">[[ d.vehicle_no ]]</div></div>
 						<div v-if="d.lr_no"><div class="k">LR No</div><div class="v">[[ d.lr_no ]]</div></div>
@@ -135,7 +137,7 @@
 					<div class="hub-words" v-if="d.in_words">[[ d.in_words ]]</div>
 				</div>
 
-				<div class="hub-card hub-card-b" v-if="d.dt !== 'delivery-note' && d.docstatus === 1">
+				<div class="hub-card hub-card-b" v-if="!stockDoc && d.docstatus === 1">
 					<div style="display:flex;justify-content:space-between;font-weight:700;color:#0f202a">
 						<span>Payment</span><span>[[ paidPct ]]% settled</span>
 					</div>
@@ -153,7 +155,7 @@
 				<div class="hub-card hub-card-b" v-if="d.linked.length">
 					<div style="font-weight:700;color:#0f202a;margin-bottom:10px">Linked documents</div>
 					<div class="hub-links">
-						<a v-for="l in d.linked" :key="l.name" :href="Hub.url.doc(l.dt, l.name)">[[ l.dt === 'delivery-note' ? '🚚' : '🧾' ]] [[ l.name ]]</a>
+						<a v-for="l in d.linked" :key="l.name" :href="Hub.url.doc(l.dt, l.name)">[[ { 'delivery-note': '🚚', 'purchase-receipt': '📥' }[l.dt] || '🧾' ]] [[ l.name ]]</a>
 					</div>
 				</div>
 			</div>
@@ -326,8 +328,14 @@ new Vue({
 		quickAmount: function () { return parseFloat(String(this.quick.amount || "").replace(",", ".")) || 0; },
 		quickTotal: function () { var vm = this; return vm.quickAmount + (vm.d.taxes || []).reduce(function (s, t) { return s + vm.quickTax(t); }, 0); },
 		entry: function () { return this.d.dt === "payment-entry" || this.d.dt === "journal-entry"; },
+		stockDoc: function () { return this.d.dt === "delivery-note" || this.d.dt === "purchase-receipt"; },
+		// Submitted receipt not fully billed: Purchase Invoice through ERPNext's own receipt → invoice mapping
+		invoiceUrl: function () {
+			if (this.d.dt !== "purchase-receipt" || this.d.docstatus !== 1 || this.d.is_return || this.d.per_billed >= 100) return "";
+			return "/hub/new-purchase?from_receipt=" + encodeURIComponent(this.d.name);
+		},
 		editUrl: function () {
-			var form = { "sales-invoice": "/hub/new-invoice", "purchase-invoice": "/hub/new-purchase", "delivery-note": "/hub/new-delivery", "payment-entry": "/hub/new-payment", "journal-entry": "/hub/new-journal" }[this.d.dt];
+			var form = { "sales-invoice": "/hub/new-invoice", "purchase-invoice": "/hub/new-purchase", "delivery-note": "/hub/new-delivery", "purchase-receipt": "/hub/new-receipt", "payment-entry": "/hub/new-payment", "journal-entry": "/hub/new-journal" }[this.d.dt];
 			return form ? form + "?name=" + encodeURIComponent(this.d.name) : "";
 		},
 		// Submitted invoice with money due: new payment against it (ERPNext's own "Payment" from invoice)
@@ -336,7 +344,7 @@ new Vue({
 			return "/hub/new-payment?from_dt=" + this.d.dt + "&from_name=" + encodeURIComponent(this.d.name);
 		},
 		ledgerUrl: function () {
-			var supplier = this.d.dt === "purchase-invoice" || this.d.party_type === "Supplier";
+			var supplier = this.d.dt === "purchase-invoice" || this.d.dt === "purchase-receipt" || this.d.party_type === "Supplier";
 			return Hub.url.reports({ fs: "bs", account_type: supplier ? "Payable" : "Receivable",
 				party_type: supplier ? "Supplier" : "Customer", party: this.d.party });
 		},
@@ -368,7 +376,7 @@ new Vue({
 				.catch(function (e) { vm.redate.busy = false; vm.redate.err = e.message; });
 		},
 		refUrl: function (doctype, name) {
-			var dt = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note",
+			var dt = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note", "Purchase Receipt": "purchase-receipt",
 				"Payment Entry": "payment-entry", "Journal Entry": "journal-entry" }[doctype];
 			return dt ? Hub.url.doc(dt, name) : "/app/" + String(doctype || "").toLowerCase().replace(/ /g, "-") + "/" + encodeURIComponent(name);
 		},
