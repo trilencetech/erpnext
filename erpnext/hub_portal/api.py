@@ -355,6 +355,8 @@ def _entry_detail(dt, c, doc, meta):
 	else:
 		out.update(
 			voucher_type=doc.voucher_type, cheque_no=doc.cheque_no, cheque_date=str(doc.cheque_date or ""),
+			date_editable=not (doc.voucher_type in doc.FIXED_DATE_VOUCHER_TYPES
+			                   or doc.get("inter_company_journal_entry_reference")),
 			user_remark=doc.user_remark, total_debit=flt(doc.total_debit), total_credit=flt(doc.total_credit),
 			difference=flt(doc.difference), in_words=doc.get("total_amount_in_words"),
 			accounts=[dict(account=a.account, party_type=a.party_type, party=a.party,
@@ -721,19 +723,22 @@ def pe_save(doc, submit=0):
 
 
 @frappe.whitelist(methods=["POST"])
-def pe_change_date(name, posting_date):
-	"""New Posting Date on a submitted Payment Entry: an ordinary save of the submitted document,
-	so ERPNext's own update-after-submit checks run and PaymentEntry.on_update_after_submit
-	re-posts the GL and Payment Ledger entries on the new date."""
-	pe = frappe.get_doc("Payment Entry", name)
-	if pe.docstatus != 1:
-		frappe.throw(_("Only a submitted Payment Entry's date can be changed here."))
-	pe.check_permission("write")
-	if getdate(posting_date) == getdate(pe.posting_date):
-		return str(pe.posting_date)
-	pe.posting_date = getdate(posting_date)
-	pe.save()
-	return str(pe.posting_date)
+def entry_change_date(dt, name, posting_date):
+	"""New Posting Date on a submitted Payment Entry or Journal Entry: an ordinary save of the
+	submitted document, so ERPNext's own update-after-submit checks run and the doctype's
+	on_update_after_submit re-posts the GL and Payment Ledger entries on the new date."""
+	doctype = {"payment-entry": "Payment Entry", "journal-entry": "Journal Entry"}.get(dt)
+	if not doctype:
+		frappe.throw(_("The date can be changed here only for Payment Entry and Journal Entry."))
+	doc = frappe.get_doc(doctype, name)
+	if doc.docstatus != 1:
+		frappe.throw(_("Only a submitted {0}'s date can be changed here.").format(_(doctype)))
+	doc.check_permission("write")
+	if getdate(posting_date) == getdate(doc.posting_date):
+		return str(doc.posting_date)
+	doc.posting_date = getdate(posting_date)
+	doc.save()
+	return str(doc.posting_date)
 
 
 @frappe.whitelist()

@@ -58,7 +58,7 @@
 			<button v-if="retUrl" class="hub-btn" @click="openQuick">⚡ Quick [[ noteLabel ]]</button>
 			<a v-if="payUrl" class="hub-btn primary" :href="payUrl">💰 [[ d.dt === 'sales-invoice' ? 'Receive Payment' : 'Make Payment' ]]</a>
 			<button v-if="d.can_submit" class="hub-btn primary" @click="submit" :disabled="submitting">[[ submitting ? 'Submitting…' : '✅ Submit' ]]</button>
-			<button v-if="d.dt === 'payment-entry' && d.docstatus === 1 && d.can_write" class="hub-btn" @click="openRedate">📅 Change Date</button>
+			<button v-if="entry && d.docstatus === 1 && d.can_write && d.date_editable !== false" class="hub-btn" @click="openRedate">📅 Change Date</button>
 			<a class="hub-btn soft" :href="d.desk_url" target="_blank">[[ d.can_write ? '✏️ Edit in ERPNext' : '🖥️ Open in ERPNext' ]]</a>
 		</div>
 
@@ -242,11 +242,11 @@
 		</div>
 	</template>
 
-	<!-- New Posting Date for a submitted Payment Entry (ERPNext re-posts its ledger entries on the new date) -->
+	<!-- New Posting Date for a submitted Payment / Journal Entry (ERPNext re-posts its ledger entries on the new date) -->
 	<div v-if="redate.open" class="hub-modal" @click.self="redate.open = false">
 		<div class="hub-modal-box" style="max-width:440px">
 			<div class="hub-modal-t">📅 Change Posting Date — [[ d.name ]]</div>
-			<div class="si-msg warn" style="margin:8px 0 14px">Now dated <b>[[ Hub.date(d.posting_date) ]]</b>. The ledger and Payment Ledger entries move to the new date; amounts and the bills it pays stay the same.</div>
+			<div class="si-msg warn" style="margin:8px 0 14px">Now dated <b>[[ Hub.date(d.posting_date) ]]</b>. The ledger and Payment Ledger entries move to the new date; amounts and the bills it [[ d.dt === 'payment-entry' ? 'pays' : 'adjusts' ]] stay the same.</div>
 			<div class="si-f"><label>New Posting Date <span class="req">*</span></label><input type="date" v-model="redate.date"></div>
 			<div v-if="redate.err" class="si-msg err" style="margin-top:12px">⚠️ [[ redate.err ]]</div>
 			<div class="hub-modal-a">
@@ -359,11 +359,11 @@ new Vue({
 				.catch(function (e) { vm.quick.busy = false; vm.quick.err = e.message; });
 		},
 		openRedate: function () { this.redate = { open: true, date: this.d.posting_date, busy: false, err: "" }; },
-		// saves the submitted Payment Entry with the new date (ERPNext's update after submit)
+		// saves the submitted Payment / Journal Entry with the new date (ERPNext's update after submit)
 		saveRedate: function () {
 			var vm = this;
 			vm.redate.busy = true; vm.redate.err = "";
-			Hub.post("pe_change_date", { name: vm.d.name, posting_date: vm.redate.date })
+			Hub.post("entry_change_date", { dt: vm.d.dt, name: vm.d.name, posting_date: vm.redate.date })
 				.then(function () { vm.redate.open = false; vm.redate.busy = false; return vm.load(); })
 				.catch(function (e) { vm.redate.busy = false; vm.redate.err = e.message; });
 		},

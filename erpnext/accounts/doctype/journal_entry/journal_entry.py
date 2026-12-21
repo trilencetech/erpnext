@@ -6,7 +6,7 @@ import json
 
 import frappe
 from frappe import _, msgprint, scrub
-from frappe.utils import comma_and, cstr, flt, fmt_money, formatdate, get_link_to_form, nowdate
+from frappe.utils import comma_and, cstr, flt, fmt_money, formatdate, get_link_to_form, getdate, nowdate
 
 import erpnext
 from erpnext.accounts.deferred_revenue import get_deferred_booking_accounts
@@ -204,10 +204,52 @@ class JournalEntry(AccountsController):
 		if self.flags.get("ignore_reposting_on_reconciliation"):
 			return
 
+		# Posting Date is editable after submit on this fork: the ledgers must follow it
+		before = self.get_doc_before_save()
+		if before and getdate(before.posting_date) != getdate(self.posting_date):
+			self.repost_for_new_posting_date(before.posting_date)
+			return
+
 		self.needs_repost = self.check_if_fields_updated(fields_to_check=[], child_tables={"accounts": []})
 		if self.needs_repost:
 			self.validate_for_repost()
 			self.repost_accounting_entries()
+
+	# entries whose date is tied to other records (asset schedules, deferred bookings, revaluations,
+	# the other company's entry): their date stays as ERPNext set it
+	FIXED_DATE_VOUCHER_TYPES = (
+		"Depreciation Entry",
+		"Deferred Revenue",
+		"Deferred Expense",
+		"Exchange Rate Revaluation",
+		"Exchange Gain Or Loss",
+		"Inter Company Journal Entry",
+	)
+
+	def repost_for_new_posting_date(self, old_date):
+		"""Move a submitted Journal Entry's GL and Payment Ledger entries to its new Posting Date.
+
+		Same steps ERPNext's Repost Accounting Ledger takes for a Journal Entry (start_repost):
+		reverse the existing entries, then post them again. The reversal checks the old date and
+		the new posting checks the new one (frozen accounts, closed periods, fiscal year).
+		Amounts and the bills it adjusts do not change, so their outstanding stays the same."""
+		from erpnext.accounts.utils import get_fiscal_year
+
+		if self.voucher_type in self.FIXED_DATE_VOUCHER_TYPES or self.get("inter_company_journal_entry_reference"):
+			frappe.throw(
+				_("The Posting Date of a {0} cannot be changed after submit. Cancel and amend it instead.").format(
+					_(self.voucher_type)
+				)
+			)
+		get_fiscal_year(self.posting_date, company=self.company)  # throws when no fiscal year covers it
+		self.make_gl_entries(cancel=1)
+		self.make_gl_entries()
+		self.add_comment(
+			"Info",
+			_("Posting Date changed from {0} to {1}; ledger entries re-posted.").format(
+				formatdate(old_date), formatdate(self.posting_date)
+			),
+		)
 
 	def on_cancel(self):
 		# References for this Journal are removed on the `on_cancel` event in accounts_controller

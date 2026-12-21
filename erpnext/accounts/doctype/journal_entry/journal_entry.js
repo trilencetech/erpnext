@@ -138,7 +138,8 @@ frappe.ui.form.on("Journal Entry", {
 	},
 
 	posting_date: function (frm) {
-		if (!frm.doc.multi_currency || !frm.doc.posting_date) return;
+		// submitted entry (date changed after submit): rates stay as posted
+		if (frm.doc.docstatus === 1 || !frm.doc.multi_currency || !frm.doc.posting_date) return;
 
 		$.each(frm.doc.accounts || [], function (i, row) {
 			erpnext.journal_entry.set_exchange_rate(frm, row.doctype, row.name);
