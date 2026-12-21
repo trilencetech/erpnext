@@ -21,7 +21,7 @@
 
 {% block head_include %}
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261221a">
+<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261221e">
 {% block hub_head %}{% endblock %}
 {% endblock %}
 
@@ -91,7 +91,7 @@
 								class="e">🧮</span><span>Total Stock</span></a>
 					</div>
 				</div>
-				<div class="hub-dd hub-dd-reports{{ ' on' if active in ('r-bs', 'r-pl', 'r-ar', 'r-ap', 'r-sm', 'r-pm', 'r-gl', 'r-gst') }}">
+				<div class="hub-dd hub-dd-reports{{ ' on' if active in ('r-bs', 'r-pl', 'r-ar', 'r-ap', 'r-sm', 'r-pm', 'r-gl', 'r-gst', 'r-gstr1') }}">
 					<button type="button" class="hub-dd-b" aria-haspopup="true" aria-expanded="false"><span
 							class="e">📊</span>Reports<span class="car"></span></button>
 					<div class="hub-dd-m">
@@ -109,8 +109,16 @@
 								class="e">📦</span><span>Monthly Purchases</span></a>
 						<a href="/hub/gl" class="{{ 'on' if active == 'r-gl' }}"><span
 								class="e">📒</span><span>General Ledger</span></a>
-						<a href="/hub/gst" class="{{ 'on' if active == 'r-gst' }}"><span
-								class="e">🧮</span><span>GST Summary</span></a>
+						<div class="hub-sub{{ ' open' if active in ('r-gst', 'r-gstr1') }}">
+							<button type="button" class="hub-sub-b" aria-expanded="{{ 'true' if active in ('r-gst', 'r-gstr1') else 'false' }}"><span
+									class="e">🧮</span><span>GST Reports</span><span class="car"></span></button>
+							<div class="hub-sub-m">
+								<a href="/hub/gst" class="{{ 'on' if active == 'r-gst' }}"><span
+										class="e">📑</span><span>GST Summary</span></a>
+								<a href="/hub/gstr1" class="{{ 'on' if active == 'r-gstr1' }}"><span
+										class="e">🧾</span><span>GSTR-1</span></a>
+							</div>
+						</div>
 					</div>
 				</div>
 				<div class="hub-dd{{ ' on' if active in ('m-item', 'm-item-group', 'm-customer', 'm-supplier', 'm-account', 'm-company') }}">
@@ -173,6 +181,6 @@
 	<!-- csrf_token -->
 	<script>window.HUB_BOOT = {{ hub_boot | json }};</script>
 	<script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
-	<script src="/assets/erpnext/js/hub.js?v=20261221a"></script>
+	<script src="/assets/erpnext/js/hub.js?v=20261221e"></script>
 	{% block hub_script %}{% endblock %}
 	{% endblock %}

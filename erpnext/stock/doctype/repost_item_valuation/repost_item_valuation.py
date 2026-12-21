@@ -144,7 +144,8 @@ class RepostItemValuation(Document):
 			["acc_frozen_upto", "frozen_accounts_modifier"],
 			as_dict=1,
 		)
-		if not acc_settings.acc_frozen_upto:
+		# no values saved for these settings yet (get_value returns None): nothing is frozen
+		if not acc_settings or not acc_settings.acc_frozen_upto:
 			return
 		if getdate(self.posting_date) <= getdate(acc_settings.acc_frozen_upto):
 			if acc_settings.frozen_accounts_modifier and frappe.session.user in get_users_with_role(

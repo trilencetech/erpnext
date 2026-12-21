@@ -4737,3 +4737,66 @@ html:not(.hub-app) .hub-app-only { display: none !important; }
 .pr-sum span { font-size: 11px; color: #64748b; font-weight: 600; }
 .pr-sum b { font-size: 16px; color: #015C92; }
 @media (max-width: 600px) { .pr-sum { grid-template-columns: repeat(2, 1fr); } }
+
+/* Document toolbar: next step(s) on the left; print group and ⋯ More on the right */
+.hub-actions.dt-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+	padding: 8px; border-radius: 16px; background: rgba(255, 255, 255, .55); border: 1px solid #d6eefc; }
+.dt-main, .dt-side { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dt-b { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 10px; border: 0;
+	background: transparent; color: #015C92; font: 600 14px/1 inherit; font-family: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.dt-b:hover { background: #e3f4fe; text-decoration: none; }
+.dt-b.go { background: linear-gradient(135deg, #015C92, #2D82B5); color: #fff; box-shadow: 0 4px 12px rgba(1, 92, 146, .22); }
+.dt-b.go:hover { filter: brightness(1.08); }
+.dt-b:disabled { opacity: .6; cursor: default; }
+.dt-print { display: inline-flex; align-items: stretch; height: 36px; border-radius: 10px; border: 1.5px solid #c7e6fa; background: #fff; overflow: hidden; }
+.dt-print select { border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: 0 8px 0 12px !important;
+	max-width: 220px; font-size: 13px !important; font-weight: 600; color: #0f202a; }
+.dt-print a { display: inline-flex; align-items: center; justify-content: center; width: 38px; border-left: 1.5px solid #e3f2fc; text-decoration: none; font-size: 15px; }
+.dt-print a:hover { background: #eef8ff; }
+.dt-more { position: relative; }
+.dt-more.open > .dt-b { background: #e3f4fe; }
+.dt-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px; padding: 6px; border-radius: 14px;
+	background: #fff; border: 1px solid #d6eefc; box-shadow: 0 14px 34px rgba(1, 50, 90, .16); }
+.dt-menu a, .dt-menu button { display: flex; width: 100%; align-items: center; gap: 8px; padding: 9px 12px; border: 0; border-radius: 9px;
+	background: none; color: #0f202a; font: 600 14px inherit; font-family: inherit; text-align: left; cursor: pointer; text-decoration: none; }
+.dt-menu a:hover, .dt-menu button:hover { background: #eef8ff; text-decoration: none; }
+.dt-menu hr { margin: 6px 4px; border: 0; border-top: 1px solid #e3f2fc; }
+.dt-menu .del { color: #be123c; }
+.dt-menu .del:hover { background: #fff1f3; }
+.hub-modal .hub-btn.primary.danger { background: linear-gradient(135deg, #be123c, #e11d48); border-color: #be123c; }
+@media (max-width: 760px) {
+	.hub-shell .hub-actions.dt-bar { display: flex; }
+	.dt-main { width: 100%; }
+	.dt-main .dt-b { flex: 1; justify-content: center; }
+	.dt-side { width: 100%; justify-content: space-between; }
+	.dt-print { flex: 1; min-width: 0; }
+	.dt-print select { flex: 1; min-width: 0; max-width: none; }
+	.dt-main:empty { display: none; }
+}
+
+/* Text actions beside Edit: Delete (draft) · Cancel (submitted) */
+.dt-t { display: inline-flex; align-items: center; height: 36px; padding: 0 10px; border: 0; background: none; font: 600 14px inherit;
+	font-family: inherit; color: #2D82B5; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.dt-t:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dt-t.del { color: #be123c; }
+.dt-t:disabled { opacity: .6; cursor: default; text-decoration: none; }
+@media (max-width: 760px) { .dt-main .dt-t { flex: 0 0 auto; } }
+
+/* Delete / Cancel as soft red buttons (same size as the other toolbar buttons) */
+.dt-t.del { height: 36px; padding: 0 14px; border-radius: 10px; background: #fff1f3; border: 1.5px solid #fecdd6; color: #be123c; }
+.dt-t.del:hover { background: #ffe4e9; border-color: #fda4b4; text-decoration: none; }
+.dt-t.del:disabled { opacity: .6; }
+@media (max-width: 760px) { .dt-main .dt-t.del { flex: 1; justify-content: center; } }
+
+/* Side menu: sub-group inside a group (Reports ▸ GST Reports) */
+.hub-side .hub-nav .hub-sub-b { display: flex; align-items: center; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px;
+	background: none; color: #2e6181; font: 700 14px/1.25 inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.hub-side .hub-nav .hub-sub-b:hover { background: rgba(45, 130, 181, .10); }
+.hub-side .hub-nav .hub-sub-b .e { width: 22px; margin-right: 8px; font-size: 15px; }
+.hub-side .hub-nav .hub-sub-b .car { margin-left: auto; transition: transform .2s; }
+.hub-side .hub-nav .hub-sub.open > .hub-sub-b { color: #015C92; }
+.hub-side .hub-nav .hub-sub.open > .hub-sub-b .car { transform: rotate(180deg); }
+.hub-side .hub-nav .hub-sub-m { display: none; margin: 2px 0 4px 18px; padding-left: 8px; border-left: 2px dashed #BCE6FF; }
+.hub-side .hub-nav .hub-sub.open > .hub-sub-m { display: block; }
+.hub-side .hub-nav .hub-sub-b .car { display: inline-block; width: 12px; height: 8px; font-size: 0; opacity: .85; filter: none;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232D82B5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / 12px 8px; }

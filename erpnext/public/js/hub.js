@@ -135,6 +135,7 @@
 			wrap.querySelector(".hub-modal-m").textContent = opts.message || "";
 			wrap.querySelector('[data-v="0"]').textContent = opts.cancel || "Cancel";
 			wrap.querySelector('[data-v="1"]').textContent = opts.ok || "OK";
+			if (opts.danger) wrap.querySelector('[data-v="1"]').classList.add("danger");
 			function done(v) {
 				document.removeEventListener("keydown", onKey);
 				wrap.remove();
@@ -280,6 +281,15 @@
 					x.querySelector(".hub-dd-b").setAttribute("aria-expanded", "false");
 				});
 				dd.classList.toggle("open", open);
+				b.setAttribute("aria-expanded", open ? "true" : "false");
+			});
+		});
+		// sub-groups inside a group (Reports ▸ GST Reports) fold open / shut on their own
+		document.querySelectorAll(".hub-sub-b").forEach(function (b) {
+			b.addEventListener("click", function (e) {
+				e.stopPropagation();
+				var s = b.parentNode, open = !s.classList.contains("open");
+				s.classList.toggle("open", open);
 				b.setAttribute("aria-expanded", open ? "true" : "false");
 			});
 		});

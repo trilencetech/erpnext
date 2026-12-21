@@ -47,20 +47,36 @@
 			📝 This [[ d.doctype ]] is a <b>draft</b>. [[ d.can_submit ? 'Check it below, then Submit to post it to the accounts.' : 'You do not have permission to submit it.' ]]
 		</div>
 		<div v-if="submitErr" class="hub-draft-note err">⚠️ [[ submitErr ]]</div>
-		<div class="hub-actions">
-			<select v-model="format" title="Print format">
-				<option v-for="f in formatList" :key="f" :value="f">[[ f ]]</option>
-			</select>
-			<a class="hub-btn primary" :href="printUrl" target="_blank">🖨️ Print</a>
-			<a class="hub-btn" :href="pdfUrl" target="_blank">⬇️ Download PDF</a>
-			<a v-if="d.docstatus === 0 && d.can_write && editUrl" class="hub-btn" :href="editUrl">✏️ Edit in Hub</a>
-			<a v-if="retUrl" class="hub-btn" :href="retUrl">↩ [[ noteLabel ]]</a>
-			<button v-if="retUrl" class="hub-btn" @click="openQuick">⚡ Quick [[ noteLabel ]]</button>
-			<a v-if="invoiceUrl" class="hub-btn primary" :href="invoiceUrl">🧾 Make Purchase Invoice</a>
-			<a v-if="payUrl" class="hub-btn primary" :href="payUrl">💰 [[ d.dt === 'sales-invoice' ? 'Receive Payment' : 'Make Payment' ]]</a>
-			<button v-if="d.can_submit" class="hub-btn primary" @click="submit" :disabled="submitting">[[ submitting ? 'Submitting…' : '✅ Submit' ]]</button>
-			<button v-if="entry && d.docstatus === 1 && d.can_write && d.date_editable !== false" class="hub-btn" @click="openRedate">📅 Change Date</button>
-			<a class="hub-btn soft" :href="d.desk_url" target="_blank">[[ d.can_write ? '✏️ Edit in ERPNext' : '🖥️ Open in ERPNext' ]]</a>
+		<!-- One slim toolbar: the next step(s) · print group · everything else under ⋯ More -->
+		<div class="hub-actions dt-bar">
+			<div class="dt-main">
+				<button v-if="d.can_submit" class="dt-b go" @click="submit" :disabled="submitting">[[ submitting ? 'Submitting…' : '✅ Submit' ]]</button>
+				<a v-if="d.docstatus === 0 && d.can_write && editUrl" class="dt-b" :href="editUrl">✏️ Edit</a>
+				<a v-if="invoiceUrl" class="dt-b go" :href="invoiceUrl">🧾 Make Purchase Invoice</a>
+				<a v-if="payUrl" class="dt-b go" :href="payUrl">💰 [[ d.dt === 'sales-invoice' ? 'Receive Payment' : 'Make Payment' ]]</a>
+				<button v-if="dateEditable" class="dt-b" @click="openRedate">📅 Change Date</button>
+				<button v-if="d.docstatus === 0 && d.can_delete" class="dt-t del" @click="remove" :disabled="busy">🗑️ Delete</button>
+				<button v-if="d.can_cancel" class="dt-t del" @click="cancelDoc" :disabled="busy">[[ busy ? 'Cancelling…' : '✖ Cancel' ]]</button>
+				<button v-if="d.can_amend" class="dt-b go" @click="amend" :disabled="busy">[[ busy ? 'Amending…' : '✏️ Amend' ]]</button>
+				<a v-if="d.amended_to" class="dt-t" :href="Hub.url.doc(DT, d.amended_to)">Amended as [[ d.amended_to ]] →</a>
+			</div>
+			<div class="dt-side">
+				<div class="dt-print" title="Print">
+					<select v-model="format" title="Print format" aria-label="Print format">
+						<option v-for="f in formatList" :key="f" :value="f">[[ f ]]</option>
+					</select>
+					<a :href="printUrl" target="_blank" title="Print" aria-label="Print">🖨️</a>
+					<a :href="pdfUrl" target="_blank" title="Download PDF" aria-label="Download PDF">⬇️</a>
+				</div>
+				<div class="dt-more" :class="{ open: more }" @click.stop>
+					<button class="dt-b" @click="more = !more" :aria-expanded="more ? 'true' : 'false'">⋯ More</button>
+					<div class="dt-menu" v-if="more" @click="more = false">
+						<a v-if="retUrl" :href="retUrl">↩ [[ noteLabel ]]</a>
+						<button v-if="retUrl" @click="openQuick">⚡ Quick [[ noteLabel ]]</button>
+						<a :href="d.desk_url" target="_blank">[[ d.can_write ? '🖥️ Edit in ERPNext' : '🖥️ Open in ERPNext' ]]</a>
+					</div>
+				</div>
+			</div>
 		</div>
 
 		<div v-if="!entry" class="hub-docgrid">
@@ -292,7 +308,7 @@ var DT = {{ dt | json }}, DOCNAME = {{ docname | json }};
 new Vue({
 	el: "#doc",
 	delimiters: ["[[", "]]"],
-	data: { Hub: Hub, d: null, err: "", format: "", submitting: false, submitErr: "",
+	data: { Hub: Hub, d: null, err: "", format: "", submitting: false, submitErr: "", more: false, busy: false, DT: DT,
 		quick: { open: false, date: "", amount: "", reason: "", busy: false, err: "" },
 		redate: { open: false, date: "", busy: false, err: "" } },
 	computed: {
@@ -328,6 +344,7 @@ new Vue({
 		quickAmount: function () { return parseFloat(String(this.quick.amount || "").replace(",", ".")) || 0; },
 		quickTotal: function () { var vm = this; return vm.quickAmount + (vm.d.taxes || []).reduce(function (s, t) { return s + vm.quickTax(t); }, 0); },
 		entry: function () { return this.d.dt === "payment-entry" || this.d.dt === "journal-entry"; },
+		dateEditable: function () { return this.entry && this.d.docstatus === 1 && this.d.can_write && this.d.date_editable !== false; },
 		stockDoc: function () { return this.d.dt === "delivery-note" || this.d.dt === "purchase-receipt"; },
 		// Submitted receipt not fully billed: Purchase Invoice through ERPNext's own receipt → invoice mapping
 		invoiceUrl: function () {
@@ -395,6 +412,45 @@ new Vue({
 				message: "A submitted " + vm.d.doctype + " posts to the accounts and can only be cancelled, not edited." })
 				.then(function (yes) { if (yes) vm.doSubmit(); });
 		},
+		// Delete a draft through ERPNext's delete (its own permission and link checks)
+		remove: function () {
+			var vm = this;
+			Hub.confirm({ title: "Delete " + vm.d.name + "?", ok: "Delete", danger: true,
+				message: "This draft " + vm.d.doctype + " will be deleted permanently. This cannot be undone." })
+				.then(function (yes) {
+					if (!yes) return;
+					vm.submitErr = "";
+					Hub.post("delete_draft", { dt: DT, name: vm.d.name })
+						.then(function () { location.href = "/hub/list?dt=" + DT; })
+						.catch(function (e) { vm.submitErr = e.message; });
+				});
+		},
+		// Cancel through ERPNext (same as its Cancel button)
+		cancelDoc: function () {
+			var vm = this;
+			Hub.confirm({ title: "Cancel " + vm.d.name + "?", ok: "Cancel Document", cancel: "Keep", danger: true,
+				message: "Cancelling reverses its accounting and stock entries. A cancelled " + vm.d.doctype + " can be amended into a new draft." })
+				.then(function (yes) {
+					if (!yes) return;
+					vm.busy = true; vm.submitErr = "";
+					Hub.post("cancel_submitted", { dt: DT, name: vm.d.name })
+						.then(function () { vm.busy = false; return vm.load(); })
+						.catch(function (e) { vm.busy = false; vm.submitErr = e.message; });
+				});
+		},
+		// Amend like ERPNext: a new draft copied from this cancelled document, opened for editing
+		amend: function () {
+			var vm = this;
+			vm.busy = true; vm.submitErr = "";
+			Hub.post("amend_cancelled", { dt: DT, name: vm.d.name }).then(function (name) {
+				location.href = vm.editUrlFor(name) || Hub.url.doc(DT, name);
+			}).catch(function (e) { vm.busy = false; vm.submitErr = e.message; });
+		},
+		editUrlFor: function (name) {
+			var form = { "sales-invoice": "/hub/new-invoice", "purchase-invoice": "/hub/new-purchase", "delivery-note": "/hub/new-delivery",
+				"purchase-receipt": "/hub/new-receipt", "payment-entry": "/hub/new-payment", "journal-entry": "/hub/new-journal" }[DT];
+			return form ? form + "?name=" + encodeURIComponent(name) : "";
+		},
 		doSubmit: function () {
 			var vm = this;
 			vm.submitting = true; vm.submitErr = "";
@@ -415,7 +471,12 @@ new Vue({
 			}).catch(function (e) { vm.submitting = false; vm.submitErr = e.message; });
 		},
 	},
-	mounted: function () { this.load(); },
+	mounted: function () {
+		var vm = this;
+		this.load();
+		document.addEventListener("click", function () { vm.more = false; });
+		document.addEventListener("keydown", function (e) { if (e.key === "Escape") vm.more = false; });
+	},
 });
 </script>
 {% endblock %}

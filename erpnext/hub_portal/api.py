@@ -334,6 +334,11 @@ def get_doc_detail(dt, name):
 		payments=payments, linked=linked, formats=formats, default_format=default_format,
 		can_write=frappe.has_permission(c["doctype"], "write", doc=doc),
 		can_submit=doc.docstatus == 0 and bool(frappe.has_permission(c["doctype"], "submit", doc=doc)),
+		can_delete=doc.docstatus == 0 and bool(frappe.has_permission(c["doctype"], "delete", doc=doc)),
+		can_cancel=doc.docstatus == 1 and bool(frappe.has_permission(c["doctype"], "cancel", doc=doc)),
+		can_amend=doc.docstatus == 2 and bool(frappe.has_permission(c["doctype"], "amend", doc=doc))
+		and not frappe.db.exists(c["doctype"], {"amended_from": doc.name}),
+		amended_to=frappe.db.get_value(c["doctype"], {"amended_from": doc.name}, "name") if doc.docstatus == 2 else None,
 		desk_url=f"/app/{frappe.scrub(c['doctype']).replace('_', '-')}/{quote(doc.name, safe='')}",
 	)
 
@@ -349,6 +354,11 @@ def _entry_detail(dt, c, doc, meta):
 		formats=formats, default_format=meta.default_print_format or (formats[0] if formats else "Standard"),
 		can_write=frappe.has_permission(c["doctype"], "write", doc=doc),
 		can_submit=doc.docstatus == 0 and bool(frappe.has_permission(c["doctype"], "submit", doc=doc)),
+		can_delete=doc.docstatus == 0 and bool(frappe.has_permission(c["doctype"], "delete", doc=doc)),
+		can_cancel=doc.docstatus == 1 and bool(frappe.has_permission(c["doctype"], "cancel", doc=doc)),
+		can_amend=doc.docstatus == 2 and bool(frappe.has_permission(c["doctype"], "amend", doc=doc))
+		and not frappe.db.exists(c["doctype"], {"amended_from": doc.name}),
+		amended_to=frappe.db.get_value(c["doctype"], {"amended_from": doc.name}, "name") if doc.docstatus == 2 else None,
 		desk_url=f"/app/{frappe.scrub(c['doctype']).replace('_', '-')}/{quote(doc.name, safe='')}",
 	)
 	if dt == "payment-entry":
@@ -733,6 +743,69 @@ def pe_compute(doc):
 @frappe.whitelist(methods=["POST"])
 def pe_save(doc, submit=0):
 	return _run_save(_pe_from_inputs(doc), submit)
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_draft(dt, name):
+	"""Delete a draft through ERPNext's own delete_doc: its delete permission, on_trash hooks and
+	'linked with' checks apply. Submitted or cancelled documents are never deleted here."""
+	c = _cfg(dt)
+	doc = frappe.get_doc(c["doctype"], name)
+	if doc.docstatus != 0:
+		frappe.throw(_("Only a draft can be deleted. {0} {1} is not a draft.").format(_(c["doctype"]), name))
+	doc.check_permission("delete")
+	frappe.delete_doc(c["doctype"], name)
+	return name
+
+
+@frappe.whitelist()
+def gstr1_form_data(company):
+	"""Company GSTINs and addresses for the GSTR-1 filters (same choices as the desk report)."""
+	_check_company(company)
+	from india_compliance.gst_india.utils import get_gstin_list
+
+	addresses = frappe.get_all("Dynamic Link", filters={"link_doctype": "Company", "link_name": company,
+	                                                       "parenttype": "Address"}, pluck="parent")
+	return dict(
+		gstins=get_gstin_list(company) or [],
+		addresses=frappe.get_all("Address", filters={"name": ["in", addresses or [""]], "disabled": 0},
+		                         fields=["name", "gstin", "city"], order_by="name asc"),
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_submitted(dt, name):
+	"""Cancel through ERPNext's own cancel (same as the desk's Cancel): reverses the ledger and stock
+	entries; refused with ERPNext's message when submitted documents still link to it."""
+	c = _cfg(dt)
+	doc = frappe.get_doc(c["doctype"], name)
+	if doc.docstatus != 1:
+		frappe.throw(_("Only a submitted document can be cancelled. {0} {1} is not submitted.").format(_(c["doctype"]), name))
+	doc.check_permission("cancel")
+	doc.cancel()
+	return name
+
+
+@frappe.whitelist(methods=["POST"])
+def amend_cancelled(dt, name):
+	"""Amend like the desk: a new draft copied from the cancelled document (amended_from set, so it is
+	named <name>-1), which the user then edits and submits."""
+	c = _cfg(dt)
+	doc = frappe.get_doc(c["doctype"], name)
+	if doc.docstatus != 2:
+		frappe.throw(_("Only a cancelled document can be amended. {0} {1} is not cancelled.").format(_(c["doctype"]), name))
+	if not frappe.has_permission(c["doctype"], "amend", doc=doc):
+		frappe.throw(_("You are not allowed to amend {0}").format(_(c["doctype"])), frappe.PermissionError)
+	if existing := frappe.db.get_value(c["doctype"], {"amended_from": name}, "name"):
+		frappe.throw(_("{0} is already amended as {1}.").format(name, existing))
+	new = frappe.copy_doc(doc)  # like the desk's amend, no_copy fields are kept too
+	new.amended_from = doc.name
+	new.docstatus = 0
+	for f in ("cancel_reason", "amendment_date"):
+		if new.meta.has_field(f):
+			new.set(f, None)
+	new.insert()
+	return new.name
 
 
 @frappe.whitelist(methods=["POST"])
