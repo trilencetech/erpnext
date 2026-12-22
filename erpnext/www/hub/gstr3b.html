@@ -1,0 +1,238 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_head %}
+<style>
+	.g3-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+	.g3-tabs button { border: 1.5px solid #c7e6fa; background: #fff; color: #015C92; border-radius: 999px; padding: 8px 14px;
+		font: 600 13px inherit; font-family: inherit; cursor: pointer; text-align: left; }
+	.g3-tabs button:hover { background: #eef8ff; }
+	.g3-tabs button.on { background: linear-gradient(135deg, #015C92, #2D82B5); color: #fff; border-color: transparent; box-shadow: 0 4px 12px rgba(1, 92, 146, .2); }
+	.g3-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+	.g3-filters select { min-width: 150px; }
+	.g3-t { min-width: 760px; }
+	.g3-t td { white-space: nowrap; }
+	.g3-t tr.g3-tot td { background: #d6effe !important; font-weight: 800; color: #1b394b; border-top: 2px solid #b9e2fb; }
+	.g3-split { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+	.g3-split span { display: inline-flex; gap: 8px; align-items: baseline; padding: 7px 12px; border-radius: 10px; background: #fff;
+		border: 1px solid #d6eefc; font-size: 13px; color: #475569; font-weight: 600; }
+	.g3-split b { color: #015C92; }
+	.g3-dl { position: relative; }
+	.g3-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px; padding: 6px; border-radius: 14px;
+		background: #fff; border: 1px solid #d6eefc; box-shadow: 0 14px 34px rgba(1, 50, 90, .16); }
+	.g3-menu button { display: flex; width: 100%; gap: 8px; padding: 9px 12px; border: 0; border-radius: 9px; background: none;
+		color: #0f202a; font: 600 14px inherit; font-family: inherit; text-align: left; cursor: pointer; }
+	.g3-menu button:hover { background: #eef8ff; }
+	@media (min-width: 1025px) { #g3 .hub-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+	@media (max-width: 760px) { .g3-filters select { flex: 1; min-width: 0; } .g3-menu { left: 0; right: auto; } }
+</style>
+{% endblock %}
+
+{% block hub_content %}
+<div id="g3" v-cloak>
+	<a class="hub-back" :href="Hub.url.reports()">← Reports</a>
+	<div class="hub-head">
+		<div>
+			<div class="hub-title">GSTR-3B Details</div>
+			<div class="hub-subtitle">[[ company ]][[ gstin ? ' · ' + gstin : '' ]] · [[ period ]] [[ year ]]</div>
+		</div>
+		<div style="display:flex;gap:10px;flex-wrap:wrap">
+			<div class="g3-dl" @click.stop>
+				<button class="hub-btn primary" @click="dl = !dl" :disabled="!columns.length">⬇️ Download ▾</button>
+				<div class="g3-menu" v-if="dl" @click="dl = false">
+					<button @click="exportAs('Excel')">📊 Excel (.xlsx)</button>
+					<button @click="exportAs('CSV')">📄 CSV</button>
+				</div>
+			</div>
+			<a class="hub-btn" :href="deskUrl" target="_blank">Open in ERPNext</a>
+		</div>
+	</div>
+
+	<div class="hub-controls">
+		<div class="g3-filters">
+			<select class="hub-input" v-model="gstin" @change="load" title="Company GSTIN">
+				<option v-for="g in meta.gstins" :key="g" :value="g">GSTIN [[ g ]]</option>
+			</select>
+			<select class="hub-input" v-model="year" @change="load" title="Year">
+				<option v-for="y in years" :key="y" :value="y">[[ y ]]</option>
+			</select>
+			<select class="hub-input" v-model="period" @change="load" title="Month or Quarter">
+				<optgroup label="Quarter"><option v-for="q in QUARTERS" :key="q" :value="q">[[ q ]]</option></optgroup>
+				<optgroup label="Month"><option v-for="m in MONTHS" :key="m" :value="m">[[ m ]]</option></optgroup>
+			</select>
+			<button class="hub-btn" @click="step(-1)" title="Previous month">‹</button>
+			<button class="hub-btn" @click="step(1)" title="Next month">›</button>
+		</div>
+	</div>
+
+	<div class="g3-tabs">
+		<button v-for="s in SECTIONS" :key="s.key" :class="{ on: section === s.key }" @click="section = s.key; load()">[[ s.label ]]</button>
+	</div>
+
+	<div class="hub-kpis" v-if="kpis.length">
+		<div class="hub-card hub-kpi" v-for="(k, i) in kpis" :key="k.label" :class="['tone-blue', 'tone-green', 'tone-violet', 'tone-rose'][i % 4]">
+			<div class="top"><span class="k">[[ k.label ]]</span></div>
+			<div class="v">[[ k.money ? Hub.money(k.value) : k.value ]]</div>
+		</div>
+	</div>
+	<!-- ITC split by eligibility / nature of supply, as the 3B table groups it -->
+	<div class="g3-split" v-if="split.length > 1">
+		<span v-for="s in split" :key="s.k">[[ s.k ]] <b>[[ Hub.money(s.v) ]]</b> <small class="muted">· [[ s.n ]]</small></span>
+	</div>
+
+	<div v-if="err" class="si-msg err">⚠️ [[ err ]]</div>
+	<div class="hub-card">
+		<div v-if="loading && !rows.length" class="hub-loading">Running GSTR-3B Details…</div>
+		<div v-else-if="!rows.length" class="hub-empty"><div class="big">🧾</div>No entries for [[ period ]] [[ year ]] in this section.</div>
+		<div v-else class="hub-table-wrap" :style="loading ? 'opacity:.55' : ''">
+			<table class="hub-table g3-t">
+				<thead><tr><th v-for="c in columns" :key="c.fieldname" :class="{ num: isNum(c) }">[[ c.label ]]</th></tr></thead>
+				<tbody>
+					<tr v-for="(r, i) in rows" :key="i">
+						<td v-for="c in columns" :key="c.fieldname" :class="{ num: isNum(c) }">
+							<a v-if="c.fieldname === 'voucher_no' && docUrl(r)" :href="docUrl(r)">[[ r.voucher_no ]]</a>
+							<template v-else>[[ fmt(c, r[c.fieldname]) ]]</template>
+						</td>
+					</tr>
+					<tr v-if="total" class="g3-tot">
+						<td v-for="(c, i) in columns" :key="c.fieldname" :class="{ num: isNum(c) }">[[ i === 0 ? 'Total' : (isNum(c) ? fmt(c, total[c.fieldname]) : '') ]]</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+	<div class="small muted" style="margin-top:10px">Same report as ERPNext's GSTR-3B Details (India Compliance). Downloads use ERPNext's report export.</div>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+(function () {
+	var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+	var QUARTERS = ["Apr - Jun", "Jul - Sep", "Oct - Dec", "Jan - Mar"];
+	var SECTIONS = [
+		{ key: "4", label: "4. Eligible ITC" },
+		{ key: "5", label: "5. Values of exempt, nil rated and non-GST inward supplies" },
+	];
+	var HUB_DOCS = { "Purchase Invoice": "purchase-invoice", "Journal Entry": "journal-entry", "Payment Entry": "payment-entry",
+		"Sales Invoice": "sales-invoice", "Purchase Receipt": "purchase-receipt" };
+	var seq = 0;
+
+	new Vue({
+		el: "#g3",
+		delimiters: ["[[", "]]"],
+		data: function () {
+			// desk defaults: last month, and the year that month falls in
+			var t = new Date(), last = new Date(t.getFullYear(), t.getMonth() - 1, 1), q = new URLSearchParams(location.search);
+			var years = [];
+			for (var y = t.getFullYear(); y >= 2017; y--) years.push(String(y));
+			return {
+				Hub: Hub, MONTHS: MONTHS, QUARTERS: QUARTERS, SECTIONS: SECTIONS, company: Hub.company(), years: years.slice(0, 3),
+				year: q.get("year") || String(last.getFullYear()), period: q.get("period") || MONTHS[last.getMonth()],
+				section: q.get("section") === "5" ? "5" : "4",
+				meta: { gstins: [] }, gstin: "", columns: [], rows: [], total: null, loading: false, err: "", dl: false, ready: false,
+			};
+		},
+		computed: {
+			filters: function () {
+				return { company: this.company, company_gstin: this.gstin, year: this.year, month_or_quarter: this.period, section: this.section };
+			},
+			deskUrl: function () { return "/app/query-report/GSTR-3B Details?" + new URLSearchParams(this.filters).toString(); },
+			kpis: function () {
+				var vm = this, out = [{ label: "Entries", value: vm.rows.length }];
+				if (!vm.total) return vm.rows.length ? out : [];
+				vm.columns.filter(function (c) { return c.fieldtype === "Currency"; }).forEach(function (c) {
+					if (typeof vm.total[c.fieldname] === "number" && out.length < 4) out.push({ label: c.label, value: vm.total[c.fieldname], money: true });
+				});
+				return out;
+			},
+			// section 4: tax by ITC eligibility; section 5: value by nature of supply
+			split: function () {
+				var vm = this, key = vm.section === "4" ? "itc_classification" : "nature_of_supply", g = {};
+				var money = vm.section === "4" ? ["iamt", "camt", "samt", "csamt"] : ["intra", "inter"];
+				vm.rows.forEach(function (r) {
+					var k = r[key] || "—"; g[k] = g[k] || { k: k, v: 0, n: 0 };
+					g[k].n++; money.forEach(function (f) { g[k].v += +r[f] || 0; });
+				});
+				return Object.keys(g).map(function (k) { return g[k]; });
+			},
+		},
+		methods: {
+			isNum: function (c) { return ["Currency", "Float", "Int", "Percent"].indexOf(c.fieldtype) !== -1; },
+			fmt: function (c, v) {
+				if (v == null || v === "") return "";
+				if (c.fieldtype === "Currency") return Hub.money(v);
+				if (c.fieldtype === "Date") return Hub.date(v);
+				return v;
+			},
+			docUrl: function (r) { var dt = HUB_DOCS[r.voucher_type]; return dt ? Hub.url.doc(dt, r.voucher_no) : ""; },
+			// ‹ › move one month (a quarter steps by quarter)
+			step: function (n) {
+				var qi = QUARTERS.indexOf(this.period);
+				if (qi !== -1) {
+					var nq = qi + n, y = +this.year;
+					// quarters run Apr–Mar, but the Year filter is the calendar year of the period
+					if (nq > 3) nq = 0; else if (nq < 0) nq = 3;
+					if (QUARTERS[nq] === "Jan - Mar" && n > 0) y++;
+					if (QUARTERS[qi] === "Jan - Mar" && n < 0) y--;
+					this.period = QUARTERS[nq]; this.year = String(y);
+				} else {
+					var d = new Date(+this.year, MONTHS.indexOf(this.period) + n, 1);
+					this.period = MONTHS[d.getMonth()]; this.year = String(d.getFullYear());
+				}
+				if (this.years.indexOf(this.year) === -1) this.years.push(this.year);
+				this.load();
+			},
+			sync: function () {
+				history.replaceState(null, "", "/hub/gstr3b?" + new URLSearchParams({ year: this.year, period: this.period, section: this.section }).toString());
+			},
+			// ERPNext's own report run, as the desk page does
+			load: function () {
+				var vm = this, my = ++seq;
+				if (!vm.ready) return;
+				vm.sync(); vm.loading = true; vm.err = "";
+				Hub.post("frappe.desk.query_report.run", { report_name: "GSTR-3B Details", filters: JSON.stringify(vm.filters), ignore_prepared_report: 1 })
+					.then(function (r) {
+						if (my !== seq) return;
+						var res = (r && r.result) || [];
+						vm.columns = ((r && r.columns) || []).map(function (c) { return typeof c === "string" ? { fieldname: c, label: c } : c; });
+						var last = res[res.length - 1];
+						vm.total = null;
+						if (Array.isArray(last)) {
+							vm.total = {};
+							vm.columns.forEach(function (c, i) { vm.total[c.fieldname] = last[i]; });
+							res = res.slice(0, -1);
+						}
+						vm.rows = res; vm.loading = false;
+					}).catch(function (e) { if (my === seq) { vm.err = e.message; vm.rows = []; vm.total = null; vm.loading = false; } });
+			},
+			// ERPNext's report export (desk: Menu → Export), into a hidden frame so this page stays
+			exportAs: function (type) {
+				var vm = this;
+				var applied = { "Company": vm.company, "Company GSTIN": vm.gstin, "Year": vm.year, "Month or Quarter": vm.period,
+					"Section": SECTIONS.filter(function (s) { return s.key === vm.section; })[0].label };
+				var fields = { report_name: "GSTR-3B Details", file_format_type: type, filters: JSON.stringify(vm.filters),
+					applied_filters: JSON.stringify(applied), visible_idx: "[]", include_indentation: 0, include_filters: 1,
+					csrf_token: frappe.csrf_token };
+				var frame = document.getElementById("g3-dl-frame");
+				if (!frame) { frame = document.createElement("iframe"); frame.id = frame.name = "g3-dl-frame"; frame.style.display = "none"; document.body.appendChild(frame); }
+				var form = document.createElement("form");
+				form.method = "POST"; form.action = "/api/method/frappe.desk.query_report.export_query"; form.target = frame.name;
+				Object.keys(fields).forEach(function (k) {
+					var i = document.createElement("input"); i.type = "hidden"; i.name = k; i.value = fields[k]; form.appendChild(i);
+				});
+				document.body.appendChild(form); form.submit(); form.remove();
+			},
+		},
+		mounted: function () {
+			var vm = this;
+			document.addEventListener("click", function () { vm.dl = false; });
+			if (vm.years.indexOf(vm.year) === -1) vm.years.push(vm.year);
+			Hub.call("gstr1_form_data", { company: vm.company }).then(function (m) {
+				vm.meta = m; vm.gstin = (m.gstins || [])[0] || "";
+				vm.ready = true; vm.load();
+			}, function (e) { vm.err = (e && e.message) || "Could not load the company's GSTIN."; vm.ready = true; vm.load(); });
+		},
+	});
+})();
+</script>
+{% endblock %}
