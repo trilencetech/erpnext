@@ -758,6 +758,128 @@ def delete_draft(dt, name):
 	return name
 
 
+# ── Document numbering (Masters) ─────────────────────────────────────────────
+# Sales Invoice and Delivery Note names are made per company by their autoname() on this fork:
+# "<ABBR>-.####" + "/<fiscal year>", e.g. GPP-0048/26-27 (ABBR = the Company's abbreviation). Each
+# prefix has one counter in the Series table; the Hub changes it through Frappe's own Document
+# Naming Settings "Update Series Number" (System Manager only, logged as a Version).
+
+NUMBERING = (
+	dict(key="si", label="Sales Invoice", icon="🧾", prefix="{abbr}-", digits=4,
+	     doctypes=(("Sales Invoice", {"is_return": 0}),)),
+	dict(key="cr", label="Credit Note / Sales Return", icon="↩️", prefix="CR-{abbr}-", digits=2,
+	     doctypes=(("Sales Invoice", {"is_return": 1}), ("Delivery Note", {"is_return": 1})),
+	     note="Shared by Sales Invoice returns and Delivery Note returns"),
+	dict(key="dn", label="Delivery Note", icon="🚚", prefix="DC-{abbr}-", digits=4,
+	     doctypes=(("Delivery Note", {"is_return": 0}),)),
+	dict(key="dntr", label="Inter-company Delivery Note", icon="🔁", prefix="DN-TR-{abbr}-", digits=3,
+	     doctypes=(("Delivery Note", {"is_return": 0}),)),
+)
+
+
+def _fiscal_suffix():
+	"""Same as the autoname() of Sales Invoice / Delivery Note: today's April–March year, e.g. 26-27."""
+	t = getdate(nowdate())
+	start = t.year - 1 if t.month < 4 else t.year
+	return f"{str(start)[-2:]}-{str(start + 1)[-2:]}"
+
+
+def _series_used(cfg, prefix, fy):
+	"""Highest number already used in this prefix for this fiscal year, and that document."""
+	best = (0, None, None)
+	for doctype, _flt in cfg["doctypes"]:
+		for r in frappe.get_all(doctype, filters={"name": ["like", f"{prefix}%/{fy}%"]},
+		                        fields=["name", "posting_date", "docstatus"]):
+			num = r.name[len(prefix):].split("/")[0]
+			if num.isdigit() and int(num) > best[0]:
+				best = (int(num), r.name, dict(doctype=doctype, name=r.name, posting_date=str(r.posting_date or ""),
+				                               docstatus=r.docstatus))
+	return best
+
+
+@frappe.whitelist()
+def numbering_data(company):
+	_check_company(company)
+	from frappe.model.naming import NamingSeries
+
+	abbr = frappe.get_cached_value("Company", company, "abbr")
+	fy = _fiscal_suffix()
+	rows = []
+	for cfg in NUMBERING:
+		prefix = cfg["prefix"].format(abbr=abbr)
+		current = NamingSeries(prefix + "." + "#" * cfg["digits"]).get_current_value()
+		used, _name, last = _series_used(cfg, prefix, fy)
+		nxt = current + 1
+		rows.append(dict(key=cfg["key"], label=cfg["label"], icon=cfg["icon"], note=cfg.get("note"), prefix=prefix,
+		                 digits=cfg["digits"], current=current, next=nxt, highest_used=used, last=last,
+		                 next_name=f"{prefix}{str(nxt).zfill(cfg['digits'])}/{fy}",
+		                 pattern=f"{prefix}{'#' * cfg['digits']}/{fy}"))
+	return dict(company=company, abbr=abbr, fiscal_year=fy, rows=rows,
+	            can_edit="System Manager" in frappe.get_roles())
+
+
+@frappe.whitelist(methods=["POST"])
+def numbering_update(company, key, next_number):
+	"""Set the number the next document of this series gets (the counter becomes next − 1)."""
+	_check_company(company)
+	cfg = next((c for c in NUMBERING if c["key"] == key), None)
+	if not cfg:
+		frappe.throw(_("Unknown series"))
+	next_number = frappe.utils.cint(next_number)
+	if next_number < 1:
+		frappe.throw(_("The next number must be 1 or more."))
+	abbr = frappe.get_cached_value("Company", company, "abbr")
+	prefix = cfg["prefix"].format(abbr=abbr)
+	fy = _fiscal_suffix()
+	used, used_name, _last = _series_used(cfg, prefix, fy)
+	if next_number <= used:
+		frappe.throw(_("{0} is already used this year (up to {1}). The next number must be {2} or more, "
+		               "or the new document would get a name that already exists.").format(
+			f"{prefix}{str(next_number).zfill(cfg['digits'])}/{fy}", used_name, used + 1))
+
+	settings = frappe.get_single("Document Naming Settings")
+	settings.prefix = prefix + "." + "#" * cfg["digits"]
+	settings.current_value = next_number - 1
+	settings.update_series_start()  # System Manager only; logs the change as a Version
+	frappe.local.message_log = []
+	return numbering_data(company)
+
+
+@frappe.whitelist()
+def gl_voucher_parties(company, account, from_date, to_date):
+	"""For an account's ledger (e.g. a bank): the customers / suppliers in each of its vouchers, read
+	from the same vouchers' GL entries. The ledger's "Against" often shows only "Debtors - X"; this gives
+	the names, and lets the Hub filter the ledger to one customer."""
+	_check_company(company)
+	frappe.has_permission("GL Entry", throw=True)
+	rows = frappe.db.sql(
+		"""
+		SELECT DISTINCT g.voucher_no, g.party_type, g.party
+		FROM `tabGL Entry` g
+		WHERE g.company = %(company)s AND g.is_cancelled = 0
+		  AND g.party_type IN ('Customer', 'Supplier') AND IFNULL(g.party, '') != ''
+		  AND g.voucher_no IN (
+			SELECT a.voucher_no FROM `tabGL Entry` a
+			WHERE a.company = %(company)s AND a.account = %(account)s AND a.is_cancelled = 0
+			  AND a.posting_date BETWEEN %(from_date)s AND %(to_date)s)
+		""",
+		dict(company=company, account=account, from_date=getdate(from_date), to_date=getdate(to_date)),
+		as_dict=True,
+	)
+	names = {}
+	for pt, field in (("Customer", "customer_name"), ("Supplier", "supplier_name")):
+		ids = sorted({r.party for r in rows if r.party_type == pt})
+		if ids:
+			for n in frappe.get_all(pt, filters={"name": ["in", ids]}, fields=["name", f"{field} as label"]):
+				names[(pt, n.name)] = n.label or n.name
+	vouchers, parties = {}, {}
+	for r in rows:
+		key = f"{r.party_type}::{r.party}"
+		vouchers.setdefault(r.voucher_no, []).append(key)
+		parties[key] = dict(key=key, party_type=r.party_type, party=r.party, label=names.get((r.party_type, r.party), r.party))
+	return dict(vouchers=vouchers, parties=sorted(parties.values(), key=lambda p: (p["party_type"], p["label"].lower())))
+
+
 @frappe.whitelist()
 def gstr1_form_data(company):
 	"""Company GSTINs and addresses for the GSTR-1 filters (same choices as the desk report)."""

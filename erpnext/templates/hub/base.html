@@ -21,7 +21,7 @@
 
 {% block head_include %}
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261221f">
+<link rel="stylesheet" href="/assets/erpnext/css/hub.css?v=20261222a">
 {% block hub_head %}{% endblock %}
 {% endblock %}
 
@@ -123,7 +123,7 @@
 						</div>
 					</div>
 				</div>
-				<div class="hub-dd{{ ' on' if active in ('m-item', 'm-item-group', 'm-customer', 'm-supplier', 'm-account', 'm-company') }}">
+				<div class="hub-dd{{ ' on' if active in ('m-item', 'm-item-group', 'm-customer', 'm-supplier', 'm-account', 'm-company', 'm-numbering') }}">
 					<button type="button" class="hub-dd-b" aria-haspopup="true" aria-expanded="false"><span
 							class="e">🗃️</span>Masters<span class="car"></span></button>
 					<div class="hub-dd-m right">
@@ -139,6 +139,8 @@
 								class="e">📚</span><span>Account</span></a>
 						<a href="/hub/masters?m=company" class="{{ 'on' if active == 'm-company' }}"><span
 								class="e">🏢</span><span>Company</span></a>
+						<a href="/hub/numbering" class="{{ 'on' if active == 'm-numbering' }}"><span
+								class="e">🔢</span><span>Document Numbering</span></a>
 					</div>
 				</div>
 			</nav>
@@ -183,6 +185,6 @@
 	<!-- csrf_token -->
 	<script>window.HUB_BOOT = {{ hub_boot | json }};</script>
 	<script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.min.js"></script>
-	<script src="/assets/erpnext/js/hub.js?v=20261221f"></script>
+	<script src="/assets/erpnext/js/hub.js?v=20261222a"></script>
 	{% block hub_script %}{% endblock %}
 	{% endblock %}

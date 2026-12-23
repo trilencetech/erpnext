@@ -15,6 +15,8 @@
 	.gl-t .vt { display: inline-block; margin-top: 3px; font-size: 11px; font-weight: 800; color: #217db6; background: #e5f4fe; padding: 1px 7px; border-radius: 6px; }
 	.gl-pick { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
 	.gl-pick .hub-search { min-width: 280px; }
+	.gl-pick .gl-party { min-width: 260px; }
+	.gl-who { margin-top: 3px; font-size: 12px; font-weight: 700; color: #2D82B5; white-space: normal; }
 	@media (max-width: 760px) {
 		.gl-pick { flex-direction: column; align-items: stretch; }
 		.gl-pick .hub-presets { width: 100%; }
@@ -44,6 +46,11 @@
 		<div class="hub-search">
 			<hub-combo :value="sel ? sel.name : ''" :options="options" :placeholder="'Search ' + type.toLowerCase() + '…'" @change="pick = $event; choose()"></hub-combo>
 		</div>
+		<!-- Account ledger: narrow it to one customer (or supplier) of its vouchers -->
+		<div class="hub-search gl-party" v-if="type === 'Account' && sel && vp.parties.length">
+			<hub-combo :value="party" :options="partyOpts" placeholder="Filter by customer…" @change="setParty($event)"></hub-combo>
+		</div>
+		<button v-if="party" class="hub-btn" @click="setParty('')" title="Show all entries">✕ All entries</button>
 	</div>
 
 	<div class="hub-controls">
@@ -59,7 +66,13 @@
 		</div>
 	</div>
 
-	<div class="hub-strip" v-if="sum && !loading">
+	<div class="hub-strip" v-if="party && !loading">
+		<div class="it"><div class="k">Entries with [[ partyLabel ]]</div><div class="v">[[ pSum.n ]]</div></div>
+		<div class="it"><div class="k">[[ cashBank ? 'Received (Debit)' : 'Debit' ]]</div><div class="v">[[ Hub.money(pSum.debit) ]]</div></div>
+		<div class="it"><div class="k">[[ cashBank ? 'Paid (Credit)' : 'Credit' ]]</div><div class="v">[[ Hub.money(pSum.credit) ]]</div></div>
+		<div class="it"><div class="k">Net</div><div class="v">[[ Hub.money(Math.abs(pSum.debit - pSum.credit)) ]] <span class="small">[[ drcr(pSum.debit - pSum.credit) ]]</span></div></div>
+	</div>
+	<div class="hub-strip" v-else-if="sum && !loading">
 		<div class="it"><div class="k">Opening</div><div class="v">[[ Hub.money(Math.abs(sum.opening)) ]] <span class="small">[[ drcr(sum.opening) ]]</span></div></div>
 		<div class="it"><div class="k">Debit</div><div class="v">[[ Hub.money(sum.debit) ]]</div></div>
 		<div class="it"><div class="k">Credit</div><div class="v">[[ Hub.money(sum.credit) ]]</div></div>
@@ -67,7 +80,7 @@
 	</div>
 
 	<div class="hub-card">
-		<div class="hub-card-h"><span class="t">[[ sel ? (sel.label || sel.name) : 'Ledger' ]]</span><span class="small muted" v-if="rows.length">[[ entries ]] entries · from the General Ledger report</span></div>
+		<div class="hub-card-h"><span class="t">[[ sel ? (sel.label || sel.name) : 'Ledger' ]]</span><span class="small muted" v-if="rows.length">[[ party ? pSum.n + ' of ' + entries + ' entries · ' + partyLabel : entries + ' entries · from the General Ledger report' ]]</span></div>
 		<div v-if="err" class="hub-empty"><div class="big">⚠️</div>[[ err ]]</div>
 		<div v-else-if="!sel" class="hub-empty"><div class="big">📒</div>Choose a [[ type.toLowerCase() ]] above to see its ledger.</div>
 		<div v-else-if="loading" class="hub-loading">Running General Ledger…</div>
@@ -77,11 +90,13 @@
 				<colgroup><col style="width:145px"><col style="width:210px"><col><col style="width:150px"><col style="width:150px"><col style="width:180px"></colgroup>
 				<thead><tr><th>Date</th><th>Voucher</th><th>Against Account</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
 				<tbody>
-					<tr v-for="(r, i) in rows" :key="i" :class="'gl-' + r.kind">
+					<tr v-if="party && !pSum.n"><td colspan="6" class="muted" style="text-align:center;padding:18px">No entries with [[ partyLabel ]] in this period.</td></tr>
+					<tr v-for="(r, i) in shown" :key="i" :class="'gl-' + r.kind">
 						<template v-if="r.kind === 'entry'">
 							<td data-label="Date">[[ Hub.date(r.posting_date) ]]</td>
 							<td class="lead"><div><a class="doc" :href="vurl(r)" :target="vurl(r).indexOf('/hub/') === 0 ? null : '_blank'">[[ r.voucher_no ]]</a></div><span class="vt" :class="{ cn: r.is_cn }">[[ r.is_cn ? 'Credit Note' : r.voucher_type ]]</span></td>
-							<td data-label="Against">[[ r.against || '—' ]]</td>
+							<td data-label="Against"><div>[[ r.against || '—' ]]</div>
+								<div class="gl-who" v-if="who(r).length">👤 [[ who(r).join(', ') ]]</div></td>
 							<td data-label="Debit" class="num dr">[[ r.debit ? Hub.money(r.debit) : '' ]]</td>
 							<td data-label="Credit" class="num cr">[[ r.credit ? Hub.money(r.credit) : '' ]]</td>
 							<td data-label="Balance" class="num"><b>[[ Hub.money(Math.abs(r.balance)) ]]</b><span v-if="r.balance" class="drcr" :class="r.balance > 0 ? 'dr' : 'cr'">[[ drcr(r.balance) ]]</span></td>
@@ -129,7 +144,7 @@
 	var SRC = {
 		Customer: { doctype: "Customer", fields: ["name", "customer_name as label", "tax_id"] },
 		Supplier: { doctype: "Supplier", fields: ["name", "supplier_name as label", "tax_id"] },
-		Account: { doctype: "Account", fields: ["name", "account_name as label"] },
+		Account: { doctype: "Account", fields: ["name", "account_name as label", "account_type"] },
 	};
 
 	new Vue({
@@ -147,10 +162,31 @@
 					{ key: "fy", label: "This year" }, { key: "lfy", label: "Last year" }, { key: "custom", label: "Custom" },
 				],
 				html: "", rows: [], loading: false, err: "", co: null,
+				vp: { vouchers: {}, parties: [] }, party: q.get("party") || "",
 			};
 		},
 		computed: {
 			entries: function () { return this.rows.filter(function (r) { return r.kind === "entry"; }).length; },
+			cashBank: function () { return !!this.sel && ["Bank", "Cash"].indexOf(this.sel.account_type) !== -1; },
+			partyOpts: function () {
+				return this.vp.parties.map(function (p) { return { value: p.party, label: p.label !== p.party ? p.label : "", sub: p.party_type }; });
+			},
+			partyLabel: function () {
+				var p = this.party, hit = this.vp.parties.filter(function (x) { return x.party === p; })[0];
+				return hit ? hit.label : p;
+			},
+			// rows on screen: all, or (customer filter) only that customer's entries — opening / closing
+			// belong to the whole account, so they are left out and the strip shows the customer's totals
+			shown: function () {
+				var vm = this;
+				if (!vm.party) return vm.rows;
+				return vm.rows.filter(function (r) { return r.kind === "entry" && vm.hasParty(r); });
+			},
+			pSum: function () {
+				var s = { n: 0, debit: 0, credit: 0 };
+				if (this.party) this.shown.forEach(function (r) { s.n++; s.debit += r.debit; s.credit += r.credit; });
+				return s;
+			},
 			sum: function () {
 				var o = this.rows.find(function (r) { return r.kind === "open"; });
 				var t = this.rows.find(function (r) { return r.kind === "tot"; });
@@ -190,7 +226,7 @@
 			setPreset: function (k) { this.preset = k; if (k !== "custom") this.range(); this.load(); },
 			setType: function (t) {
 				if (t === this.type) return;
-				this.type = t; this.pick = ""; this.sel = null; this.html = ""; this.rows = []; this.err = "";
+				this.type = t; this.pick = ""; this.sel = null; this.html = ""; this.rows = []; this.err = ""; this.party = ""; this.vp = { vouchers: {}, parties: [] };
 				this.sync(); this.loadOptions();
 			},
 			loadOptions: function () {
@@ -199,7 +235,7 @@
 					doctype: s.doctype, fields: s.fields, filters: filters, order_by: "name asc", limit_page_length: 0,
 				}).then(function (rows) {
 					vm.options = (rows || []).map(function (r) {
-						return { value: r.name, label: r.label && r.label !== r.name ? r.label : "", name: r.name, tax_id: r.tax_id };
+						return { value: r.name, label: r.label && r.label !== r.name ? r.label : "", name: r.name, tax_id: r.tax_id, account_type: r.account_type };
 					});
 					vm.byName = {};
 					vm.options.forEach(function (o) { vm.byName[o.value] = o; });
@@ -212,6 +248,19 @@
 				if (this.byName[v] && (!this.sel || this.sel.name !== v)) this.choose();
 			},
 			drcr: function (v) { return v > 0 ? "Dr" : (v < 0 ? "Cr" : ""); },
+			keysOf: function (r) { return (this.vp.vouchers || {})[r.voucher_no] || []; },
+			hasParty: function (r) { var p = this.party; return this.keysOf(r).some(function (k) { return k.split("::").slice(1).join("::") === p; }); },
+			// names of the customers / suppliers in this voucher (account ledgers only)
+			who: function (r) {
+				if (this.type !== "Account") return [];
+				var byKey = {};
+				this.vp.parties.forEach(function (p) { byKey[p.key] = p.label; });
+				// only names the Against text does not already show (e.g. when it says just "Debtors - X")
+				var shown = String(r.against || "").toLowerCase();
+				return this.keysOf(r).map(function (k) { return byKey[k]; })
+					.filter(function (n) { return n && shown.indexOf(n.toLowerCase()) === -1; });
+			},
+			setParty: function (v) { this.party = v || ""; this.sync(); },
 			vurl: function (r) {
 				var hub = { "Sales Invoice": "sales-invoice", "Purchase Invoice": "purchase-invoice", "Delivery Note": "delivery-note", "Purchase Receipt": "purchase-receipt",
 					"Payment Entry": "payment-entry", "Journal Entry": "journal-entry" }[r.voucher_type];
@@ -250,12 +299,14 @@
 				if (o && this.sel && this.sel.name === o.value && this.html) return;
 				if (!o) { this.sel = null; this.html = ""; this.rows = []; this.err = "No " + this.type.toLowerCase() + " named “" + v + "”. Pick one from the list."; return; }
 				this.err = "";
-				this.sel = { name: o.value, label: o.label, tax_id: o.tax_id };
+				if (this.sel && this.sel.name !== o.value) this.party = "";
+				this.sel = { name: o.value, label: o.label, tax_id: o.tax_id, account_type: o.account_type };
 				this.load();
 			},
 			sync: function () {
 				var q = new URLSearchParams({ type: this.type, range: this.preset });
 				if (this.sel) q.set("name", this.sel.name);
+				if (this.party) q.set("party", this.party);
 				if (this.preset === "custom") { q.set("from", this.from); q.set("to", this.to); }
 				history.replaceState(null, "", "/hub/gl?" + q.toString());
 			},
@@ -274,7 +325,13 @@
 				Promise.all([
 					Hub.call("frappe.desk.query_report.run", { report_name: REPORT, filters: f, ignore_prepared_report: true }),
 					vm.company_info(),
+					// account ledger: who each voucher is with (for the names and the customer filter)
+					vm.type === "Account" ? Hub.call("gl_voucher_parties", { company: vm.company, account: vm.sel.name, from_date: f.from_date, to_date: f.to_date })
+						.catch(function () { return null; }) : Promise.resolve(null),
 				]).then(function (res) {
+					vm.vp = res[2] || { vouchers: {}, parties: [] };
+					var p = vm.party;
+					if (p && !vm.vp.parties.some(function (x) { return x.party === p; })) vm.party = "";
 					var rows = (res[0] && res[0].result || []).filter(function (x) { return x && !Array.isArray(x); });
 					var hasEntries = rows.some(function (r) { return r.posting_date; });
 					vm.rows = hasEntries ? vm.toRows(rows) : [];

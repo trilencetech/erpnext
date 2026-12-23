@@ -1,0 +1,108 @@
+{% extends "templates/hub/base.html" %}
+
+{% block hub_head %}
+<style>
+	.nb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+	.nb-card { padding: 18px 20px; }
+	.nb-h { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+	.nb-h .ic { font-size: 22px; }
+	.nb-h b { font-size: 17px; color: #0f202a; }
+	.nb-note { font-size: 12.5px; color: #64748b; margin-bottom: 12px; }
+	.nb-next { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 10px 0 14px; }
+	.nb-next .k { font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .05em; }
+	.nb-next .v { font: 800 22px/1.2 inherit; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #015C92;
+		background: #eef8ff; border: 1px dashed #88CDF6; border-radius: 10px; padding: 4px 12px; }
+	.nb-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; font-size: 13px; margin-bottom: 14px; }
+	.nb-facts .k { color: #64748b; font-weight: 600; }
+	.nb-facts .v { color: #0f202a; font-weight: 700; }
+	.nb-edit { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid #e3f2fc; }
+	.nb-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: #3077a3; }
+	.nb-edit input { width: 130px; }
+	.nb-edit .prev { font-size: 12.5px; color: #475569; margin-left: auto; }
+	.nb-edit .prev b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #015C92; }
+	.nb-msg { margin-top: 10px; font-size: 13px; font-weight: 600; }
+	.nb-msg.ok { color: #047857; } .nb-msg.err { color: #be123c; }
+	@media (max-width: 900px) { .nb-grid { grid-template-columns: 1fr; } }
+	@media (max-width: 600px) { .nb-edit .prev { margin-left: 0; width: 100%; } .nb-edit input { flex: 1; width: auto; } }
+</style>
+{% endblock %}
+
+{% block hub_content %}
+<div id="nb" v-cloak>
+	<div class="hub-head">
+		<div>
+			<div class="hub-title">Document Numbering</div>
+			<div class="hub-subtitle">[[ company ]][[ d ? ' · abbreviation ' + d.abbr + ' · fiscal year ' + d.fiscal_year : '' ]]</div>
+		</div>
+	</div>
+
+	<div class="si-msg warn" v-if="d && !d.can_edit">🔒 Only a System Manager can change the numbering. You can see the current numbers.</div>
+	<div class="si-msg" v-if="d" style="background:#eef8ff;border-color:#BCE6FF;color:#1b394b">
+		Numbers run per company, using its abbreviation (<b>[[ d.abbr ]]</b>, from Company), and end with the fiscal year
+		(<b>/[[ d.fiscal_year ]]</b>). Setting the <b>next number</b> changes ERPNext's series counter — the same as
+		Document Naming Settings → Update Series Number. Change company from the top bar.
+	</div>
+	<div v-if="err" class="si-msg err">⚠️ [[ err ]]</div>
+	<div v-if="!d && !err" class="hub-loading">Loading…</div>
+
+	<div class="nb-grid" v-if="d">
+		<div class="hub-card nb-card" v-for="r in d.rows" :key="r.key">
+			<div class="nb-h"><span class="ic">[[ r.icon ]]</span><b>[[ r.label ]]</b></div>
+			<div class="nb-note">Format <code>[[ r.pattern ]]</code><span v-if="r.note"> · [[ r.note ]]</span></div>
+			<div class="nb-next"><span class="k">Next</span><span class="v">[[ r.next_name ]]</span></div>
+			<div class="nb-facts">
+				<span class="k">Last used this year</span>
+				<span class="v"><a v-if="r.last" :href="lastUrl(r.last)">[[ r.last.name ]]</a><template v-else>— none yet</template>
+					<span class="small muted" v-if="r.last && r.last.posting_date"> · [[ Hub.date(r.last.posting_date) ]]</span></span>
+				<span class="k">Series counter</span><span class="v">[[ r.current ]]</span>
+			</div>
+			<div class="nb-edit" v-if="d.can_edit">
+				<label>Next number<input class="hub-input" type="number" min="1" v-model.number="edit[r.key]" @keydown.enter="save(r)"></label>
+				<button class="hub-btn primary" @click="save(r)" :disabled="busy === r.key || !(edit[r.key] >= 1) || edit[r.key] === r.next">
+					[[ busy === r.key ? 'Saving…' : 'Set' ]]</button>
+				<span class="prev" v-if="edit[r.key] >= 1 && edit[r.key] !== r.next">will be <b>[[ preview(r) ]]</b></span>
+			</div>
+			<div class="nb-msg" :class="msg[r.key].ok ? 'ok' : 'err'" v-if="msg[r.key]">[[ msg[r.key].text ]]</div>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block hub_script %}
+<script>
+new Vue({
+	el: "#nb",
+	delimiters: ["[[", "]]"],
+	data: { Hub: Hub, company: Hub.company(), d: null, err: "", edit: {}, msg: {}, busy: "" },
+	methods: {
+		pad: function (n, w) { n = String(n); while (n.length < w) n = "0" + n; return n; },
+		preview: function (r) { return r.prefix + this.pad(this.edit[r.key], r.digits) + "/" + this.d.fiscal_year; },
+		lastUrl: function (l) { return Hub.url.doc(l.doctype === "Delivery Note" ? "delivery-note" : "sales-invoice", l.name); },
+		apply: function (d) {
+			var vm = this, edit = {}, msg = {};
+			d.rows.forEach(function (r) { edit[r.key] = r.next; msg[r.key] = vm.msg[r.key] || null; });
+			vm.d = d; vm.edit = edit; vm.msg = msg;
+		},
+		save: function (r) {
+			var vm = this, n = vm.edit[r.key];
+			if (!(n >= 1) || n === r.next) return;
+			Hub.confirm({ title: "Change " + r.label + " numbering?", ok: "Set next number",
+				message: "The next " + r.label + " for " + vm.company + " will be " + vm.preview(r) + " (now " + r.next_name + ")." })
+				.then(function (yes) {
+					if (!yes) return;
+					vm.busy = r.key; vm.$set(vm.msg, r.key, null);
+					Hub.post("numbering_update", { company: vm.company, key: r.key, next_number: n }).then(function (d) {
+						vm.busy = ""; vm.apply(d);
+						vm.$set(vm.msg, r.key, { ok: true, text: "✓ Next " + r.label + " will be " + d.rows.filter(function (x) { return x.key === r.key; })[0].next_name });
+					}).catch(function (e) { vm.busy = ""; vm.$set(vm.msg, r.key, { ok: false, text: "⚠️ " + e.message }); });
+				});
+		},
+	},
+	mounted: function () {
+		var vm = this;
+		Hub.call("numbering_data", { company: vm.company }).then(function (d) { vm.apply(d); },
+			function (e) { vm.err = (e && e.message) || "Could not load the numbering."; });
+	},
+});
+</script>
+{% endblock %}
