@@ -762,7 +762,14 @@ def delete_draft(dt, name):
 # Sales Invoice and Delivery Note names are made per company by their autoname() on this fork:
 # "<ABBR>-.####" + "/<fiscal year>", e.g. GPP-0048/26-27 (ABBR = the Company's abbreviation). Each
 # prefix has one counter in the Series table; the Hub changes it through Frappe's own Document
-# Naming Settings "Update Series Number" (System Manager only, logged as a Version).
+# Naming Settings "Update Series Number" logic (same counter update, logged as a Version). Allowed for
+# System Manager and Accounts Manager (NUMBERING_ROLES).
+
+NUMBERING_ROLES = ("System Manager", "Accounts Manager")
+
+
+def _can_edit_numbering():
+	return bool(set(NUMBERING_ROLES) & set(frappe.get_roles()))
 
 NUMBERING = (
 	dict(key="si", label="Sales Invoice", icon="🧾", prefix="{abbr}-", digits=4,
@@ -815,13 +822,15 @@ def numbering_data(company):
 		                 next_name=f"{prefix}{str(nxt).zfill(cfg['digits'])}/{fy}",
 		                 pattern=f"{prefix}{'#' * cfg['digits']}/{fy}"))
 	return dict(company=company, abbr=abbr, fiscal_year=fy, rows=rows,
-	            can_edit="System Manager" in frappe.get_roles())
+	            can_edit=_can_edit_numbering())
 
 
 @frappe.whitelist(methods=["POST"])
 def numbering_update(company, key, next_number):
 	"""Set the number the next document of this series gets (the counter becomes next − 1)."""
 	_check_company(company)
+	if not _can_edit_numbering():
+		frappe.throw(_("Only a System Manager or Accounts Manager can change the numbering."), frappe.PermissionError)
 	cfg = next((c for c in NUMBERING if c["key"] == key), None)
 	if not cfg:
 		frappe.throw(_("Unknown series"))
@@ -837,11 +846,14 @@ def numbering_update(company, key, next_number):
 		               "or the new document would get a name that already exists.").format(
 			f"{prefix}{str(next_number).zfill(cfg['digits'])}/{fy}", used_name, used + 1))
 
-	settings = frappe.get_single("Document Naming Settings")
-	settings.prefix = prefix + "." + "#" * cfg["digits"]
-	settings.current_value = next_number - 1
-	settings.update_series_start()  # System Manager only; logs the change as a Version
-	frappe.local.message_log = []
+	# Same steps as DocumentNamingSettings.update_series_start(), whose only extra is a System Manager check
+	from frappe.model.naming import NamingSeries
+
+	series = NamingSeries(prefix + "." + "#" * cfg["digits"])
+	previous = series.get_current_value()
+	series.update_counter(next_number - 1)
+	frappe.get_single("Document Naming Settings").create_version_log_for_change(
+		series.get_prefix(), previous, next_number - 1)
 	return numbering_data(company)
 
 

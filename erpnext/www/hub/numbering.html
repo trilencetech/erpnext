@@ -36,7 +36,7 @@
 		</div>
 	</div>
 
-	<div class="si-msg warn" v-if="d && !d.can_edit">🔒 Only a System Manager can change the numbering. You can see the current numbers.</div>
+	<div class="si-msg warn" v-if="d && !d.can_edit">🔒 Only a System Manager or Accounts Manager can change the numbering. You can see the current numbers.</div>
 	<div class="si-msg" v-if="d" style="background:#eef8ff;border-color:#BCE6FF;color:#1b394b">
 		Numbers run per company, using its abbreviation (<b>[[ d.abbr ]]</b>, from Company), and end with the fiscal year
 		(<b>/[[ d.fiscal_year ]]</b>). Setting the <b>next number</b> changes ERPNext's series counter — the same as
