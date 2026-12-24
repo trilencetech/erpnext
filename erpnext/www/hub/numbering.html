@@ -22,6 +22,8 @@
 	.nb-edit .prev b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #015C92; }
 	.nb-msg { margin-top: 10px; font-size: 13px; font-weight: 600; }
 	.nb-msg.ok { color: #047857; } .nb-msg.err { color: #be123c; }
+	.nb-edit .prev.bad, .nb-edit .prev.bad b { color: #be123c; }
+	.nb-edit .prev .gap { display: block; font-size: 12px; color: #b45309; margin-top: 2px; }
 	@media (max-width: 900px) { .nb-grid { grid-template-columns: 1fr; } }
 	@media (max-width: 600px) { .nb-edit .prev { margin-left: 0; width: 100%; } .nb-edit input { flex: 1; width: auto; } }
 </style>
@@ -58,9 +60,13 @@
 			</div>
 			<div class="nb-edit" v-if="d.can_edit">
 				<label>Next number<input class="hub-input" type="number" min="1" v-model.number="edit[r.key]" @keydown.enter="save(r)"></label>
-				<button class="hub-btn primary" @click="save(r)" :disabled="busy === r.key || !(edit[r.key] >= 1) || edit[r.key] === r.next">
+				<button class="hub-btn primary" @click="save(r)" :disabled="busy === r.key || !(edit[r.key] >= 1) || edit[r.key] === r.next || taken(r)">
 					[[ busy === r.key ? 'Saving…' : 'Set' ]]</button>
-				<span class="prev" v-if="edit[r.key] >= 1 && edit[r.key] !== r.next">will be <b>[[ preview(r) ]]</b></span>
+				<span class="prev" :class="{ bad: taken(r) }" v-if="edit[r.key] >= 1 && edit[r.key] !== r.next">
+					<template v-if="taken(r)"><b>[[ preview(r) ]]</b> already exists</template>
+					<template v-else>will be <b>[[ preview(r) ]]</b>
+						<span class="gap" v-if="clash(r)">⚠ [[ clash(r).free ]] free number[[ clash(r).free === 1 ? '' : 's' ]], then [[ clash(r).name ]] already exists — set the number again before reaching it</span></template>
+				</span>
 			</div>
 			<div class="nb-msg" :class="msg[r.key].ok ? 'ok' : 'err'" v-if="msg[r.key]">[[ msg[r.key].text ]]</div>
 		</div>
@@ -77,6 +83,13 @@ new Vue({
 	methods: {
 		pad: function (n, w) { n = String(n); while (n.length < w) n = "0" + n; return n; },
 		preview: function (r) { return r.prefix + this.pad(this.edit[r.key], r.digits) + "/" + this.d.fiscal_year; },
+		taken: function (r) { return r.used_numbers.indexOf(this.edit[r.key]) >= 0; },
+		clash: function (r) {
+			var n = this.edit[r.key], above = r.used_numbers.filter(function (u) { return u > n; });
+			if (!above.length) return null;
+			var u = Math.min.apply(null, above);
+			return { free: u - n, name: r.prefix + this.pad(u, r.digits) + "/" + this.d.fiscal_year };
+		},
 		lastUrl: function (l) { return Hub.url.doc(l.doctype === "Delivery Note" ? "delivery-note" : "sales-invoice", l.name); },
 		apply: function (d) {
 			var vm = this, edit = {}, msg = {};
@@ -85,7 +98,7 @@ new Vue({
 		},
 		save: function (r) {
 			var vm = this, n = vm.edit[r.key];
-			if (!(n >= 1) || n === r.next) return;
+			if (!(n >= 1) || n === r.next || vm.taken(r)) return;
 			Hub.confirm({ title: "Change " + r.label + " numbering?", ok: "Set next number",
 				message: "The next " + r.label + " for " + vm.company + " will be " + vm.preview(r) + " (now " + r.next_name + ")." })
 				.then(function (yes) {

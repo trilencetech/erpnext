@@ -791,17 +791,17 @@ def _fiscal_suffix():
 	return f"{str(start)[-2:]}-{str(start + 1)[-2:]}"
 
 
-def _series_used(cfg, prefix, fy):
-	"""Highest number already used in this prefix for this fiscal year, and that document."""
-	best = (0, None, None)
+def _series_docs(cfg, prefix, fy):
+	"""{number: document} for every document of this prefix and fiscal year (any status, amendments too)."""
+	out = {}
 	for doctype, _flt in cfg["doctypes"]:
 		for r in frappe.get_all(doctype, filters={"name": ["like", f"{prefix}%/{fy}%"]},
 		                        fields=["name", "posting_date", "docstatus"]):
 			num = r.name[len(prefix):].split("/")[0]
-			if num.isdigit() and int(num) > best[0]:
-				best = (int(num), r.name, dict(doctype=doctype, name=r.name, posting_date=str(r.posting_date or ""),
-				                               docstatus=r.docstatus))
-	return best
+			if num.isdigit():
+				out.setdefault(int(num), dict(doctype=doctype, name=r.name, posting_date=str(r.posting_date or ""),
+				                              docstatus=r.docstatus))
+	return out
 
 
 @frappe.whitelist()
@@ -815,10 +815,13 @@ def numbering_data(company):
 	for cfg in NUMBERING:
 		prefix = cfg["prefix"].format(abbr=abbr)
 		current = NamingSeries(prefix + "." + "#" * cfg["digits"]).get_current_value()
-		used, _name, last = _series_used(cfg, prefix, fy)
+		docs = _series_docs(cfg, prefix, fy)
+		used = max(docs) if docs else 0
+		last = docs.get(used)
 		nxt = current + 1
 		rows.append(dict(key=cfg["key"], label=cfg["label"], icon=cfg["icon"], note=cfg.get("note"), prefix=prefix,
 		                 digits=cfg["digits"], current=current, next=nxt, highest_used=used, last=last,
+		                 used_numbers=sorted(docs),
 		                 next_name=f"{prefix}{str(nxt).zfill(cfg['digits'])}/{fy}",
 		                 pattern=f"{prefix}{'#' * cfg['digits']}/{fy}"))
 	return dict(company=company, abbr=abbr, fiscal_year=fy, rows=rows,
@@ -840,11 +843,11 @@ def numbering_update(company, key, next_number):
 	abbr = frappe.get_cached_value("Company", company, "abbr")
 	prefix = cfg["prefix"].format(abbr=abbr)
 	fy = _fiscal_suffix()
-	used, used_name, _last = _series_used(cfg, prefix, fy)
-	if next_number <= used:
-		frappe.throw(_("{0} is already used this year (up to {1}). The next number must be {2} or more, "
-		               "or the new document would get a name that already exists.").format(
-			f"{prefix}{str(next_number).zfill(cfg['digits'])}/{fy}", used_name, used + 1))
+	# Any number is allowed (also below the current counter) as long as no document has that name yet
+	docs = _series_docs(cfg, prefix, fy)
+	if next_number in docs:
+		frappe.throw(_("{0} already exists ({1}). Choose a number that is not used yet.").format(
+			docs[next_number]["name"], docs[next_number]["doctype"]))
 
 	# Same steps as DocumentNamingSettings.update_series_start(), whose only extra is a System Manager check
 	from frappe.model.naming import NamingSeries
