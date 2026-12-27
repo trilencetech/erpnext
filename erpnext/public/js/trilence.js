@@ -179,7 +179,10 @@
     box.style.setProperty('--auto', auto + 'ms');
     function fromHash() {
       var i = tabs.findIndex(function (t) { return '#' + t.getAttribute('data-hash') === location.hash; });
-      if (i >= 0) { pick(i); tabs[0].parentNode.scrollIntoView(); }
+      if (i >= 0) { pick(i); tabs[0].parentNode.scrollIntoView(); return true; }
+      var el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));   // a link to something inside a tab (e.g. #film) opens that tab
+      i = el ? tabs.findIndex(function (t) { var p = document.getElementById(t.getAttribute('aria-controls')); return p && p.contains(el); }) : -1;
+      if (i >= 0) { pick(i); el.scrollIntoView(); }
       return i >= 0;
     }
     if (!fromHash()) pick(0);
