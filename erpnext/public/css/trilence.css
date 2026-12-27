@@ -316,6 +316,7 @@ a.tile{transition:border-color .18s,transform .18s}@media(hover:hover){a.tile:ho
 .yes.big{gap:0}.yes.big li{padding:16px 0 16px 36px;border-top:1px solid var(--line);font-size:18px;color:var(--ink)}.yes.big li:last-child{border-bottom:1px solid var(--line)}.yes.big li::before{top:1.15em}
 .prod .wide{grid-column:1/-1}
 .step-h{font-size:26px;margin-bottom:20px}.wide .step-h{margin-top:40px}
+.film{margin-bottom:var(--gap,32px)}.film .lead{margin:14px 0 22px}.film video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:calc(var(--r) - 6px);background:#16243a}
 
 /* how we work: the project, week by week */
 .track li{position:relative;display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,340px);gap:24px 72px;align-items:start;padding-bottom:40px}
@@ -411,6 +412,7 @@ a.tile{transition:border-color .18s,transform .18s}@media(hover:hover){a.tile:ho
   .feat::-webkit-scrollbar{display:none}
   .prod .feat>div{padding:16px;border-radius:16px;background:var(--tint);scroll-snap-align:start}
   .prod .feat h3{font-size:17px}.prod .feat p{font-size:15px;line-height:1.45}
+  .film{padding:20px;margin-bottom:14px}.film .lead{margin:10px 0 16px}
   .wide .two{gap:14px}.wide .two .card{padding:20px}.wide .step-h{margin:32px 0 16px;font-size:22px}
 
   .top~* .how{gap:16px}

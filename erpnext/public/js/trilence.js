@@ -156,6 +156,7 @@
         t.tabIndex = on ? 0 : -1;
         t.classList.toggle('done', k < at);
         p.hidden = !on;
+        if (!on) $$('video', p).forEach(function (v) { v.pause(); });   // a hidden tab's film stops playing
       });
       var row = tabs[at].parentNode;   // phones: keep the chosen tab in its sideways row, without moving the page
       if (row.scrollWidth > row.clientWidth) row.scrollTo({ left: tabs[at].offsetLeft - 24, behavior: still.matches ? 'auto' : 'smooth' });
