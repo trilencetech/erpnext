@@ -43,6 +43,10 @@
    ("Minimum charges", "Applied where they should be, and shown on the bill."),
    ("Party bills", "Many jobs on a single bill, ready in a few clicks."),
    ("On any phone", "The floor updates work as it happens.")])] -%}
+{#- products with a demo film: its tab shows the film (/products#film-<key> opens it) #}
+{%- set films = {
+ "printflow": "An eight minute tour of a working press: job cards, paper stock, WhatsApp updates, billing, Tally, salaries and live analytics.",
+ "plateflow": "A seven and a half minute tour of a working plate unit: orders, challans, wastage, stock, billing, Tally, the audit trail, and every firm and branch."} -%}
 <div class="head"><h2>Fully customisable products, based on your needs</h2><p class="lead">Pick the product closest to your work. We add, change or remove what you need until it fits. <a href="/features#custom">See how we customise</a></p></div>
 <div class="tabs-row" role="tablist" aria-label="Products">
 {%- for item in items %}
@@ -71,16 +75,17 @@
     </div>
     <div class="feat">{% for t, d in feats %}<div><h3>{{ t }}</h3><p>{{ d }}</p></div>{% endfor %}</div>
   </div>
-  {%- if key == "printflow" %}
+  {%- if key in films %}
   <div class="wide">
-    <div class="card film" id="film">
-      <h2 class="dash-h">See PrintFlow at work</h2>
-      <p class="lead">An eight minute tour of a working press: job cards, paper stock, WhatsApp updates, billing, Tally, salaries and live analytics.</p>
-      <video controls playsinline preload="none" poster="/assets/erpnext/videos/printflow-demo-poster.jpg" width="1920" height="1080">
-        <source src="/assets/erpnext/videos/printflow-demo.mp4" type="video/mp4">
-        <a href="/assets/erpnext/videos/printflow-demo.mp4">Watch the PrintFlow demo</a>
+    <div class="card film" id="film-{{ key }}">
+      <h2 class="dash-h">See {{ name }} at work</h2>
+      <p class="lead">{{ films[key] }}</p>
+      <video controls playsinline preload="none" poster="/assets/erpnext/videos/{{ key }}-demo-poster.jpg" width="1920" height="1080">
+        <source src="/assets/erpnext/videos/{{ key }}-demo.mp4" type="video/mp4">
+        <a href="/assets/erpnext/videos/{{ key }}-demo.mp4">Watch the {{ name }} demo</a>
       </video>
     </div>
+    {%- if key == "printflow" %}
     <div class="two">
   <div class="card">
     <h2 class="dash-h">Your day at a glance</h2>
@@ -102,6 +107,7 @@
       <li><h3>Auto notify</h3><p>The customer gets a WhatsApp message on each change.</p></li>
       <li><h3>Deliver</h3><p>Mark it delivered and the customer receives confirmation.</p></li>
     </ol>
+    {%- endif %}
   </div>
   {%- endif %}
 </section>

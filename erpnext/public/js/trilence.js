@@ -180,7 +180,9 @@
     function fromHash() {
       var i = tabs.findIndex(function (t) { return '#' + t.getAttribute('data-hash') === location.hash; });
       if (i >= 0) { pick(i); tabs[0].parentNode.scrollIntoView(); return true; }
-      var el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));   // a link to something inside a tab (e.g. #film) opens that tab
+      var id = decodeURIComponent(location.hash.slice(1));
+      if (id === 'film') id = 'film-printflow';   // older links to the PrintFlow film
+      var el = id && document.getElementById(id);   // a link to something inside a tab (e.g. #film-plateflow) opens that tab
       i = el ? tabs.findIndex(function (t) { var p = document.getElementById(t.getAttribute('aria-controls')); return p && p.contains(el); }) : -1;
       if (i >= 0) { pick(i); el.scrollIntoView(); }
       return i >= 0;
@@ -197,6 +199,12 @@
       box.addEventListener('focusin', function () { held = true; play(); });
       if (window.IntersectionObserver) new IntersectionObserver(function (e) { inView = e[0].isIntersecting; play(); }, { threshold: .3 }).observe(box);
     }
+  });
+
+  /* ── Home: the product demo list closes on a click outside it, or Escape ── */
+  $$('.demo-pick').forEach(function (d) {
+    document.addEventListener('click', function (e) { if (d.open && !d.contains(e.target)) d.open = false; });
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); } });
   });
 
   /* ── The AI search sample types its question when it comes into view ── */
